@@ -18,6 +18,11 @@
     $('strategyValue').textContent = `$${fmt(state.strategy)}`;
     $('liquidValue').textContent = `$${fmt(Math.max(0,total-state.strategy))}`;
     $('strategyAllocation').textContent = `${total ? Math.round(state.strategy/total*100) : 0}%`;
+    $('pauseButton').textContent = state.paused ? '▶' : 'Ⅱ';
+    $('pauseButton').title = state.paused ? 'Resume deposits' : 'Pause deposits';
+    $('pauseButton').classList.toggle('paused', state.paused);
+    $('harvestButton').disabled = state.assets <= 0;
+    $('harvestButton').style.opacity = state.assets <= 0 ? '.5' : '1';
     const allocation = total ? Math.min(99,Math.round(state.strategy/total*100)) : 72;
     document.querySelector('.donut').style.background = `conic-gradient(#25936f 0% ${allocation}%,#edf2ee ${allocation}% 100%)`;
     $('walletButton').innerHTML = state.connected ? `<span class="pulse" style="display:inline-block;margin:0 8px 0 0"></span> ${short('0x71C7656EC7ab88b098defB751B7401B5f6d8976F')} <span>⌄</span>` : 'Connect wallet <span>↗</span>';
@@ -28,13 +33,20 @@
     $('withdrawButton').disabled = !state.connected || position <= 0;
     $('withdrawButton').style.opacity = (!state.connected || position <= 0) ? '.58' : '1';
     $('txCount').textContent = state.txs.length;
-    $('transactions').innerHTML = state.txs.length ? state.txs.map(tx => `<tr><td><div class="tx-type"><span class="tx-icon ${tx.type==='Withdraw'?'withdraw':''}">${tx.type==='Deposit'?'↓':'↑'}</span>${tx.type}</div></td><td>${fmt(tx.amount)} USDC</td><td>${fmt(tx.shares)} nUSDC</td><td><a class="tx-hash" href="#audit" data-audit="${tx.hash}">${short(tx.hash)}</a></td><td>${tx.time}</td><td><span class="tx-status">✓ Confirmed</span></td></tr>`).join('') : '<tr class="empty-row"><td colspan="6"><span class="empty-icon">↗</span><strong>No transactions yet</strong><span>Your deposits and withdrawals will appear here.</span></td></tr>';
+    $('transactions').innerHTML = state.txs.length ? state.txs.map(tx => `<tr><td><div class="tx-type"><span class="tx-icon ${tx.type==='Withdraw'?'withdraw':''} ${tx.type==='Harvest'?'harvest':''}">${tx.type==='Deposit'?'↓':tx.type==='Harvest'?'✳':'↑'}</span>${tx.type}</div></td><td>${fmt(tx.amount)} USDC</td><td>${fmt(tx.shares)} nUSDC</td><td><a class="tx-hash" href="#audit" data-audit="${tx.hash}">${short(tx.hash)}</a></td><td>${tx.time}</td><td><span class="tx-status">✓ Confirmed</span></td></tr>`).join('') : '<tr class="empty-row"><td colspan="6"><span class="empty-icon">↗</span><strong>No transactions yet</strong><span>Your deposits and withdrawals will appear here.</span></td></tr>';
     document.querySelectorAll('[data-audit]').forEach(el=>el.addEventListener('click', e=>{e.preventDefault();openAudit(el.dataset.audit)}));
   }
   let toastTimer;
   function toast(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2600)}
   function connect(){state.connected=!state.connected;render();toast(state.connected?'Demo wallet connected · Mock chain 31,337':'Demo wallet disconnected')}
   function faucet(){if(!state.connected){state.connected=true;state.wallet=2500;toast('Demo wallet connected · 2,500 mock USDC added')}else{state.wallet+=2500;toast('2,500 mock USDC added to your wallet')}render()}
+  function harvest(){
+    if(state.assets<=0){toast('Deposit mock USDC before simulating a harvest');return}
+    const amount=state.assets*.0042;
+    state.yield+=amount;state.strategy+=amount;
+    const tx={type:'Harvest',amount,shares:0,hash:`0x${Array.from({length:64},(_,i)=>((i*11+state.seq*17+Math.floor(Math.random()*16))%16).toString(16)).join('')}`,time:'Just now'};
+    state.seq++;state.txs.unshift(tx);if(state.txs.length>7)state.txs.pop();render();toast(`Simulated harvest added $${fmt(amount)} · No real yield generated`)
+  }
   function transact(type){
     if(!state.connected){toast('Connect the demo wallet to continue');return}
     const amount=Number($('amountInput').value);
@@ -67,6 +79,8 @@
     $('auditHash').textContent=`sha256: ${digest}`;$('modal').classList.add('open')
   }
   $('walletButton').addEventListener('click',connect);$('faucetButton').addEventListener('click',faucet);$('balanceFaucet').addEventListener('click',faucet);
+  $('pauseButton').addEventListener('click',()=>{state.paused=!state.paused;render();toast(state.paused?'Mock operator paused new deposits':'Mock operator resumed deposits')});
+  $('harvestButton').addEventListener('click',harvest);
   $('depositButton').addEventListener('click',()=>transact('Deposit'));$('withdrawButton').addEventListener('click',()=>transact('Withdraw'));
   $('maxButton').addEventListener('click',()=>{$('amountInput').value=fmt(state.wallet);$('amountUsd').textContent=fmt(state.wallet)});
   $('amountInput').addEventListener('input',()=>{$('amountUsd').textContent=fmt(Number($('amountInput').value)||0)});

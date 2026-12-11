@@ -20,5 +20,6 @@ All vault state lives in browser memory and resets on refresh. The wallet, token
 - Deposit into and withdraw from the vault.
 - Inspect the simulated strategy allocation, activity feed, and audit fingerprint.
 - Pause and resume deposits with the mock operator control.
+- Simulate a strategy yield harvest and see the share price and activity update.
 
 Amounts are shown in USD for the mock USDC asset. Simulated yield is illustrative and is not a promise of return.
