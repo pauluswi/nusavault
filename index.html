@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f4">
+  <title>NusaVault — Treasury vault</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="NusaVault home"><span class="brand-mark">n</span><span>Nusa<span class="brand-light">Vault</span></span></a>
+      <div class="network"><span class="pulse"></span><span>LOCAL SIMULATION</span><span class="chevron">⌄</span></div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav><a class="nav-item active" href="#overview"><span class="nav-icon">◫</span> Overview</a><a class="nav-item" href="#activity"><span class="nav-icon">↗</span> Activity</a><a class="nav-item" href="#strategy"><span class="nav-icon">◈</span> Strategy</a></nav>
+      <div class="side-spacer"></div>
+      <div class="help-card"><div class="help-icon">✳</div><strong>Built for clarity.</strong><p>A transparent view of your vault, from deposits to audit trail.</p><a href="docs/arc42.md">Read architecture <span>↗</span></a></div>
+      <div class="profile"><div class="avatar">NV</div><div><strong>Demo operator</strong><small>Local environment</small></div><span class="dots">•••</span></div>
+    </aside>
+    <main>
+      <header class="topbar"><div class="crumb">Workspace <span>/</span> <b>Overview</b></div><div class="top-actions"><span class="demo-pill"><i></i> DEMO MODE</span><button id="walletButton" class="wallet-button">Connect wallet <span>↗</span></button></div></header>
+      <div class="content">
+        <section class="page-heading"><div><div class="eyebrow">MONDAY, DECEMBER 11, 2026 <span class="live"><i></i> LIVE SIMULATION</span></div><h1>Your vault, at a glance.</h1><p>A clear picture of your assets and how they’re working.</p></div><button id="faucetButton" class="button button-outline">＋ Get mock USDC</button></section>
+        <div class="notice"><span class="notice-icon">✳</span><div><strong>Simulation environment</strong><span>All balances, yield, wallet activity, and chain data are mock values held in memory. No real assets or external services are connected.</span></div><button class="notice-close" aria-label="Dismiss notice">×</button></div>
+        <section class="metric-grid">
+          <article class="metric-card"><div class="metric-label">TOTAL VALUE LOCKED <span class="info" title="Combined vault and simulated strategy assets">i</span></div><div class="metric-value" id="tvl">$0.00</div><div class="metric-foot"><span class="accent-dot"></span> Across all depositors</div><div class="sparkline"><svg viewBox="0 0 120 36" preserveAspectRatio="none"><path d="M0 29 C12 27 13 18 26 22 S42 28 53 16 S70 19 77 12 S91 18 103 7 S112 10 120 3"/></svg></div></article>
+          <article class="metric-card"><div class="metric-label">YOUR POSITION <span class="info" title="Your mock USDC position">i</span></div><div class="metric-value" id="position">$0.00</div><div class="metric-foot"><span class="green-text" id="shares">0.00 nUSDC</span><span> vault shares</span></div><div class="metric-symbol">◉</div></article>
+          <article class="metric-card"><div class="metric-label">SHARE PRICE <span class="info" title="Assets per share, including simulated yield">i</span></div><div class="metric-value" id="sharePrice">$1.0000</div><div class="metric-foot"><span class="green-text">↗ <span id="yieldPct">0.00%</span></span><span> simulated strategy yield</span></div><div class="metric-symbol price-symbol">↗</div></article>
+          <article class="metric-card"><div class="metric-label">AVAILABLE BALANCE <span class="info" title="Mock USDC in your wallet">i</span></div><div class="metric-value" id="walletBalance">$0.00</div><div class="metric-foot"><span>Mock USDC</span><button class="text-action" id="balanceFaucet">Get tokens ↗</button></div><div class="coin-icon">$</div></article>
+        </section>
+        <section class="main-grid">
+          <article class="panel vault-panel"><div class="panel-head"><div><div class="section-kicker">YOUR VAULT</div><h2>Put your USDC to work.</h2></div><div class="token-badge"><span class="coin-small">$</span> USDC <span class="badge-caret">⌄</span></div></div>
+            <div class="position-line"><span>Available to deposit</span><strong id="available">0.00 USDC</strong></div>
+            <div class="amount-box"><input id="amountInput" type="number" min="0" step="0.01" placeholder="0.00" aria-label="Amount in USDC"><span>USDC</span><button id="maxButton">MAX</button></div>
+            <div class="amount-hint"><span>Minimum deposit: 1 USDC</span><span>≈ $<b id="amountUsd">0.00</b></span></div>
+            <div class="action-row"><button class="button button-primary" id="depositButton">Deposit USDC <span>↗</span></button><button class="button button-secondary" id="withdrawButton">Withdraw</button></div>
+            <div class="vault-foot"><span><i class="shield">✓</i> ERC-4626 vault shares</span><span><i class="lock">▣</i> Non-custodial design</span></div>
+          </article>
+          <article class="panel strategy-panel" id="strategy"><div class="panel-head"><div><div class="section-kicker">STRATEGY OVERVIEW <span class="sim-badge">SIMULATED</span></div><h2>Where assets are allocated</h2></div><button class="icon-button" title="Strategy details">↗</button></div>
+            <div class="strategy-visual"><div class="donut-wrap"><div class="donut"><div class="donut-inner"><strong id="strategyAllocation">0%</strong><span>allocated</span></div></div></div><div class="strategy-legend"><div><i class="legend-dot green"></i><span>Simulated strategy</span><strong id="strategyValue">$0</strong></div><div><i class="legend-dot gray"></i><span>Available liquidity</span><strong id="liquidValue">$0</strong></div></div></div>
+            <div class="strategy-stats"><div><span>Strategy</span><strong>Steady Yield <span class="active-tag">ACTIVE</span></strong></div><div><span>Estimated APY <i class="info" title="Illustrative only; no real yield is generated">i</i></span><strong class="green-text">4.20%</strong></div><div><span>Assets deployed</span><strong id="deployedValue">$0.00</strong></div></div>
+            <div class="strategy-disclaimer">Yield is simulated for demonstration purposes only.</div>
+          </article>
+        </section>
+        <section class="panel activity-panel" id="activity"><div class="panel-head activity-head"><div><div class="section-kicker">ON-CHAIN ACTIVITY <span class="indexed"><i></i> INDEXER SYNCED</span></div><h2>Recent transactions</h2></div><button id="viewAll" class="view-all">View all <span>↗</span></button></div><div class="table-wrap"><table><thead><tr><th>TYPE</th><th>AMOUNT</th><th>SHARES</th><th>TRANSACTION</th><th>TIME</th><th>STATUS</th></tr></thead><tbody id="transactions"><tr class="empty-row"><td colspan="6"><span class="empty-icon">↗</span><strong>No transactions yet</strong><span>Your deposits and withdrawals will appear here.</span></td></tr></tbody></table></div><div class="activity-bottom"><span>Showing <b id="txCount">0</b> transactions <span class="muted">· Mock event indexer</span></span><span class="index-status"><i></i> All events indexed</span></div></section>
+        <footer><span>© 2026 NusaVault <i>·</i> A vault experience built for transparency.</span><span><a href="docs/REQUIREMENT.md">Requirements</a><a href="docs/arc42.md">Architecture</a><span class="footer-chain"><i></i> Mock chain · 31,337</span></span></footer>
+      </div>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="modal-backdrop" id="modal"><div class="modal"><button class="modal-close" id="modalClose">×</button><div class="modal-check">✓</div><div class="section-kicker">AUDIT VERIFICATION</div><h2>Record verified</h2><p>Fingerprint matches the simulated event index.</p><code id="auditHash">sha256: —</code><button id="modalDone" class="button button-primary">Done</button></div></div>
+  <script src="app.js"></script>
+</body>
+</html>
