@@ -7,6 +7,7 @@ contracts/out/
 contracts/cache/
 contracts/broadcast/
 contracts/lib/
+contracts/deployments/anvil.json
 
 # Java build output
 backend/target/

@@ -19,7 +19,7 @@ jobs:
       - name: Check browser JavaScript
         run: node --check app.js
       - name: Check launcher shell syntax
-        run: sh -n demo.sh
+        run: sh -n demo.sh local-demo.sh
 
   frontend:
     name: Frontend workspace checks
@@ -45,7 +45,7 @@ jobs:
         run: forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2
       - name: Build and test contracts
         working-directory: contracts
-        run: forge fmt --check && forge test
+        run: forge fmt --check && forge build && forge test
 
   backend:
     name: Backend workspace checks
