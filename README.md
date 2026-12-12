@@ -27,3 +27,22 @@ The demo starts with an empty vault. All state is kept in memory, so refreshing 
 7. **Inspect activity and audit:** Transactions appear in **Recent transactions**. Select a transaction hash to calculate and view its SHA-256 fingerprint for the demo record.
 
 Amounts are shown in USD for the mock USDC asset. Simulated yield is illustrative and is not a promise of return.
+
+## Architecture and mock mapping
+
+The target system is a hybrid application: users transact with an ERC-4626 vault through a wallet, while a Spring Boot backend indexes blockchain events into PostgreSQL for dashboards and audit queries. The full design is documented in [`docs/arc42.md`](docs/arc42.md); this quick-run showcase compresses that architecture into a static browser app so it has no service dependencies.
+
+| Documented system | Showcase implementation |
+| --- | --- |
+| React dashboard | `index.html`, `styles.css`, and `app.js` render the dashboard and handle user actions. |
+| MetaMask-compatible wallet | A connect/disconnect toggle uses a fixed demo address. It does not access a wallet extension or sign transactions. |
+| Ethereum Sepolia / local Anvil | A display-only mock chain ID (`31,337`). There is no EVM node, RPC endpoint, or contract deployment. |
+| Mock USDC ERC-20 | The faucet and `wallet` value in the in-memory state simulate token minting and balances. |
+| NusaVault ERC-4626 contract | JavaScript state and handlers simulate deposits, withdrawals, shares, and share price. This is a product demo, not an ERC-4626 implementation. |
+| Strategy adapter | The `strategy` and `yield` values simulate allocation and harvests; no external DeFi protocol is called. |
+| Vault governance | A local `paused` flag models the operator pause control and blocks deposits. It does not provide role-based access control. |
+| Spring Boot API and Web3j integration | Browser event handlers stand in for API calls and blockchain reads. No backend process or REST endpoints are running. |
+| Event indexer and PostgreSQL | The `txs` array is an in-memory activity projection. Events appear immediately, without blockchain logs, persistence, checkpoints, or reorg handling. |
+| Audit service | The browser computes a SHA-256 fingerprint from a simulated event record. It does not compare the record with a transaction on-chain. |
+
+At runtime, the browser owns the entire mock state: wallet balance, vault assets and shares, simulated strategy values, pause status, and recent events. Refreshing the page clears it. The demo preserves the documented component relationships as an interactive walkthrough, while omitting the infrastructure, persistence, and security guarantees of the target architecture.
