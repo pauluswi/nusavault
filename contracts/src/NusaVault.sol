@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {ERC4626} from "@openzeppelin/contracts/token/ERC20/extensions/ERC4626.sol";
-import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
-import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-import {IStrategyAdapter} from "./interfaces/IStrategyAdapter.sol";
+import { ERC4626 } from "@openzeppelin/contracts/token/ERC20/extensions/ERC4626.sol";
+import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import { SafeERC20 } from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import { Pausable } from "@openzeppelin/contracts/utils/Pausable.sol";
+import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import { IStrategyAdapter } from "./interfaces/IStrategyAdapter.sol";
 
 /// @notice ERC-4626 vault for the local NusaVault demonstration.
 /// @dev The configured strategy is a local mock and does not generate real yield.
@@ -51,7 +51,8 @@ contract NusaVault is ERC4626, Pausable, ReentrancyGuard {
     function totalAssets() public view override returns (uint256) {
         uint256 idleAssets = IERC20(asset()).balanceOf(address(this));
         IStrategyAdapter activeStrategy = strategy;
-        return idleAssets + (address(activeStrategy) == address(0) ? 0 : activeStrategy.totalAssets());
+        return
+            idleAssets + (address(activeStrategy) == address(0) ? 0 : activeStrategy.totalAssets());
     }
 
     function maxDeposit(address receiver) public view override returns (uint256) {
@@ -107,7 +108,12 @@ contract NusaVault is ERC4626, Pausable, ReentrancyGuard {
         emit StrategyWithdrawn(assets);
     }
 
-    function harvestStrategy(uint256 simulatedYield) external onlyGovernance nonReentrant whenNotPaused {
+    function harvestStrategy(uint256 simulatedYield)
+        external
+        onlyGovernance
+        nonReentrant
+        whenNotPaused
+    {
         IStrategyAdapter activeStrategy = strategy;
         if (address(activeStrategy) == address(0)) revert StrategyNotConfigured();
         activeStrategy.harvest(simulatedYield);
@@ -123,11 +129,13 @@ contract NusaVault is ERC4626, Pausable, ReentrancyGuard {
         super._deposit(caller, receiver, assets, shares);
     }
 
-    function _withdraw(address caller, address receiver, address owner, uint256 assets, uint256 shares)
-        internal
-        override
-        nonReentrant
-    {
+    function _withdraw(
+        address caller,
+        address receiver,
+        address owner,
+        uint256 assets,
+        uint256 shares
+    ) internal override nonReentrant {
         // ERC-4626 redeem may legitimately round a tiny share amount down to zero assets.
         if (shares == 0) revert ZeroAmount();
 

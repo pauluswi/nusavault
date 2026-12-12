@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {TestBase} from "./TestBase.sol";
-import {MockUSDC} from "../src/MockUSDC.sol";
+import { TestBase } from "./TestBase.sol";
+import { MockUSDC } from "../src/MockUSDC.sol";
 
 contract MockUSDCTest is TestBase {
     MockUSDC private token;

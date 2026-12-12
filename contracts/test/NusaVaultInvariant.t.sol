@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {TestBase} from "./TestBase.sol";
-import {MockUSDC} from "../src/MockUSDC.sol";
-import {NusaVault} from "../src/NusaVault.sol";
-import {SimulatedStrategy} from "../src/SimulatedStrategy.sol";
-import {VaultGovernance} from "../src/VaultGovernance.sol";
+import { TestBase } from "./TestBase.sol";
+import { MockUSDC } from "../src/MockUSDC.sol";
+import { NusaVault } from "../src/NusaVault.sol";
+import { SimulatedStrategy } from "../src/SimulatedStrategy.sol";
+import { VaultGovernance } from "../src/VaultGovernance.sol";
 
 contract VaultHandler {
     uint256 private constant MIN_DEPOSIT = 1_000_000;
@@ -88,10 +88,7 @@ contract NusaVaultInvariantTest is TestBase {
     }
 
     function invariantTotalAssetsMatchTokenCustody() public view {
-        assertEq(
-            vault.totalAssets(),
-            asset.balanceOf(address(vault)) + strategy.totalAssets()
-        );
+        assertEq(vault.totalAssets(), asset.balanceOf(address(vault)) + strategy.totalAssets());
     }
 
     function invariantAllSharesBelongToTheHandler() public view {

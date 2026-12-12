@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {TestBase} from "./TestBase.sol";
-import {MockUSDC} from "../src/MockUSDC.sol";
-import {NusaVault} from "../src/NusaVault.sol";
-import {SimulatedStrategy} from "../src/SimulatedStrategy.sol";
-import {VaultGovernance} from "../src/VaultGovernance.sol";
+import { TestBase } from "./TestBase.sol";
+import { MockUSDC } from "../src/MockUSDC.sol";
+import { NusaVault } from "../src/NusaVault.sol";
+import { SimulatedStrategy } from "../src/SimulatedStrategy.sol";
+import { VaultGovernance } from "../src/VaultGovernance.sol";
 
 contract NusaVaultTest is TestBase {
     uint256 private constant ONE_USDC = 1_000_000;
@@ -214,16 +214,17 @@ contract NusaVaultTest is TestBase {
         assertTrue(expectedWithdrawal <= 105 * ONE_USDC);
         assertEq(strategy.totalAssets(), 105 * ONE_USDC);
 
+        uint256 aliceShares = vault.balanceOf(ALICE);
         vm.prank(ALICE);
-        vault.redeem(vault.balanceOf(ALICE), ALICE, ALICE);
+        vault.redeem(aliceShares, ALICE, ALICE);
         assertEq(vault.totalAssets(), 105 * ONE_USDC - expectedWithdrawal);
-        assertEq(asset.balanceOf(ALICE), 10_000 * ONE_USDC + expectedWithdrawal);
+        assertEq(asset.balanceOf(ALICE), 9_900 * ONE_USDC + expectedWithdrawal);
     }
 
     function testDonationDoesNotCauseVictimToReceiveZeroShares() public {
         _deposit(ALICE, ONE_USDC);
         vm.prank(ALICE);
-        asset.transfer(address(vault), 1_000 * ONE_USDC);
+        assertTrue(asset.transfer(address(vault), 1_000 * ONE_USDC));
 
         uint256 victimDeposit = 100 * ONE_USDC;
         uint256 previewShares = vault.previewDeposit(victimDeposit);

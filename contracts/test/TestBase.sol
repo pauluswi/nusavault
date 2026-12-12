@@ -9,7 +9,6 @@ interface Vm {
     function stopPrank() external;
 
     function expectRevert() external;
-
 }
 
 abstract contract TestBase {
@@ -27,5 +26,9 @@ abstract contract TestBase {
 
     function assertEq(address actual, address expected) internal pure {
         require(actual == expected, "addresses differ");
+    }
+
+    function assertEq(bytes32 actual, bytes32 expected) internal pure {
+        require(actual == expected, "bytes32 values differ");
     }
 }

@@ -78,7 +78,7 @@ node --check app.js
 sh -n demo.sh
 npm --prefix frontend run check
 (cd contracts && forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2)
-(cd contracts && forge test)
+(cd contracts && forge fmt --check && forge test)
 mvn --batch-mode --no-transfer-progress -f backend/pom.xml verify
 ```
 
