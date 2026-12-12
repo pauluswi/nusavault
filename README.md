@@ -51,18 +51,37 @@ At runtime, the browser owns the entire mock state: wallet balance, vault assets
 
 ```text
 nusavault/
+├── .github/workflows/ci.yml # CI checks for the demo and each workspace
+├── .gitignore               # Ignores generated tool and build output
 ├── README.md             # Quick run instructions, demo walkthrough, and architecture notes
 ├── demo.sh               # Starts the local Python static file server
 ├── index.html            # Dashboard markup and controls
 ├── styles.css            # Layout, visual styling, and responsive behavior
 ├── app.js                # In-memory vault state and mock wallet/vault interactions
 ├── nusavault.iml         # IntelliJ IDEA module metadata
+├── contracts/            # Foundry workspace (scaffold; contracts not implemented yet)
+├── backend/              # Maven Java 21 workspace (build scaffold)
+├── frontend/             # Frontend workspace checks; root static demo remains active
 └── docs/
     ├── REQUIREMENT.md    # Product scope, functional requirements, and acceptance criteria
     └── arc42.md          # Target architecture, components, runtime views, and decisions
 ```
 
-The showcase has no build step: `index.html` loads `styles.css` and `app.js` directly. The `docs/` files describe the broader target system; the current runnable demo is the small static app above.
+The showcase has no build step: `index.html` loads `styles.css` and `app.js` directly. The `docs/` files describe the broader target system; the current runnable demo is the small static app above. The workspace directories are being introduced incrementally and do not yet contain the full documented application.
+
+### CI checks
+
+GitHub Actions runs independent, Docker-free checks for the browser demo, frontend workspace, Foundry configuration, and Java backend scaffold. The same checks can be run locally:
+
+```sh
+node --check app.js
+sh -n demo.sh
+npm --prefix frontend run check
+(cd contracts && forge config --json > /dev/null)
+mvn --batch-mode --no-transfer-progress -f backend/pom.xml verify
+```
+
+The contract job currently validates configuration only because Solidity implementation is the next roadmap step. The backend Maven check compiles its marker class; it does not yet run application tests.
 
 ## Design decisions and demo limitations
 
@@ -89,7 +108,7 @@ The demo is an educational portfolio showcase, not a production vault, audited c
 
 The steps below move from the current browser prototype toward the target system in [`docs/arc42.md`](docs/arc42.md). Keep the mock demo runnable throughout so contributors can still explore the product without external services.
 
-1. **Establish project foundations:** organize `contracts/`, `backend/`, and `frontend/` workspaces; pin toolchain versions; document local setup and configuration; add CI checks for each component.
+1. **Project foundations (in place):** organize `contracts/`, `backend/`, and `frontend/` workspaces; pin the CI toolchain versions; document local setup and workspace configuration; add CI checks for each component.
 2. **Implement the local contract layer:** use Foundry and OpenZeppelin to build MockUSDC, an ERC-4626 vault, simulated strategy, and role-based governance. Add unit, fuzz, and invariant coverage for accounting, rounding, authorization, pause behavior, and emergency cases.
 3. **Add a local EVM workflow:** deploy contracts to Anvil with reproducible scripts and seeded demo accounts. Keep keys local and use test-only assets; do not require Docker for the basic workflow.
 4. **Build the backend projection:** add Spring Boot REST endpoints and a persistence adapter. Start with an in-memory repository for the quick local profile, then add PostgreSQL as an optional durable profile. Implement event ingestion with idempotency, checkpoints, retry behavior, and reorganization handling.

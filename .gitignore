@@ -1,0 +1,16 @@
+# macOS and IDE metadata
+.DS_Store
+.idea/
+
+# Foundry output and cache
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+contracts/lib/
+
+# Java build output
+backend/target/
+
+# JavaScript package/build output
+frontend/node_modules/
+frontend/dist/

@@ -1,0 +1,9 @@
+{
+  "name": "nusavault-frontend-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Workspace scaffold for the NusaVault frontend",
+  "scripts": {
+    "check": "node --check ../app.js && node --check check-demo.mjs"
+  }
+}
