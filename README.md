@@ -4,24 +4,30 @@ NusaVault is a portfolio demo of an enterprise-style tokenized yield vault. The 
 
 ## Quick run
 
-For the zero-setup in-memory preview, requires Python 3 only (no Docker, database, wallet extension, or blockchain node):
+Choose **one** launcher. You do not need to run both.
+
+### `demo.sh`: quick in-memory preview
+
+Use `demo.sh` when you want to explore the dashboard without setting up blockchain tools. It serves the static page with Python 3; balances and actions are simulated in the browser. It does not start Anvil or deploy contracts.
 
 ```sh
-python3 -m http.server 4173
+./demo.sh
 ```
 
-Open <http://localhost:4173>. Stop the server with `Ctrl+C`.
+Open the URL printed by the script (usually <http://localhost:4173>). Stop the server with `Ctrl+C`.
 
-All vault state lives in browser memory and resets on refresh. The wallet, token, chain, strategy, transaction indexer, and audit verification are simulated. No real funds or external services are involved.
+All preview state lives in browser memory and resets on refresh. The wallet, token, chain, strategy, transaction indexer, and audit fingerprint are simulated. No Docker, database, wallet extension, blockchain node, or real funds are involved.
 
-To run the Solidity contracts against a local chain, install Foundry and the pinned contract dependency once, then use the integrated Anvil launcher:
+### `local-demo.sh`: dashboard connected to Solidity contracts
+
+Use `local-demo.sh` when you want to exercise the Solidity vault on a local Anvil chain. It starts Anvil, deploys the contracts, and serves the same dashboard in one command. You do not need to start `demo.sh` separately. Foundry and the pinned OpenZeppelin dependency are required; install the dependency once:
 
 ```sh
 (cd contracts && forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2)
 ./local-demo.sh
 ```
 
-Open the URL printed by the launcher (by default <http://127.0.0.1:4173>). It starts Anvil, deploys the contracts, writes local addresses, and serves the same dashboard. Stop with `Ctrl+C`; the local chain and generated address file are removed. This local mode uses Anvil's unlocked development account over loopback JSON-RPC and requires no private key or browser wallet. If port 4173 is occupied, set `PORT` (the matching loopback CORS origin is configured automatically).
+Open the URL printed by the launcher (usually <http://127.0.0.1:4173>). Connect using Anvil's unlocked development account; no private key or browser wallet is needed. Stop with `Ctrl+C`; Anvil and the generated address file are removed. If port 4173 is occupied, set `PORT` (the matching loopback CORS origin is configured automatically).
 
 ## Demo features and walkthrough
 
