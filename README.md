@@ -63,3 +63,24 @@ nusavault/
 ```
 
 The showcase has no build step: `index.html` loads `styles.css` and `app.js` directly. The `docs/` files describe the broader target system; the current runnable demo is the small static app above.
+
+## Design decisions and demo limitations
+
+### Design decisions
+
+- **Keep the quick run dependency-free.** Use plain HTML, CSS, and JavaScript served by Python's built-in static server, so the demo needs no package install, build step, Docker, database, or blockchain node.
+- **Keep the documented architecture as the product direction.** The showcase models the user-visible flow from wallet to vault to indexed activity, while the architecture docs remain the reference for the intended React, Solidity, Spring Boot, Web3j, and PostgreSQL system.
+- **Use deterministic product behavior with explicit simulation.** The wallet address and chain identifier are demo values; balances, shares, strategy allocation, harvests, and transaction events live in one browser state object and reset on refresh.
+- **Demonstrate the core vault concepts.** Deposits issue mock shares, withdrawals redeem a position, operator pause blocks deposits, and simulated harvests change asset value and share price. These simplified calculations are for illustrating the flow, not an ERC-4626 accounting implementation.
+- **Keep audit verification inspectable.** The browser computes a SHA-256 fingerprint from the visible mock event fields, so the audit interaction can be demonstrated without a backend.
+
+### Current demo limitations
+
+- No Solidity contracts, EVM execution, real ERC-20 token, wallet extension, transaction signing, Sepolia connection, or RPC provider.
+- No React application, Spring Boot service, REST API, Web3j integration, PostgreSQL database, persistent storage, or background event indexer.
+- The displayed activity is created immediately in memory; it has no pending/failure states, block confirmations, duplicate handling, restart recovery, or chain reorganization support.
+- Vault accounting, simulated yield, and strategy allocation are simplified for the dashboard. They do not implement ERC-4626 rounding and security requirements or produce real returns.
+- The pause control is a local UI state, not authenticated role-based governance. The audit fingerprint only checks the locally constructed demo record; it does not verify an on-chain transaction.
+- State is shared only within the current page session and is cleared by refresh. There is no multi-user isolation or persistence.
+
+The demo is an educational portfolio showcase, not a production vault, audited contract, or financial product.
