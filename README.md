@@ -84,3 +84,17 @@ The showcase has no build step: `index.html` loads `styles.css` and `app.js` dir
 - State is shared only within the current page session and is cleared by refresh. There is no multi-user isolation or persistence.
 
 The demo is an educational portfolio showcase, not a production vault, audited contract, or financial product.
+
+## Roadmap toward the documented architecture
+
+The steps below move from the current browser prototype toward the target system in [`docs/arc42.md`](docs/arc42.md). Keep the mock demo runnable throughout so contributors can still explore the product without external services.
+
+1. **Establish project foundations:** organize `contracts/`, `backend/`, and `frontend/` workspaces; pin toolchain versions; document local setup and configuration; add CI checks for each component.
+2. **Implement the local contract layer:** use Foundry and OpenZeppelin to build MockUSDC, an ERC-4626 vault, simulated strategy, and role-based governance. Add unit, fuzz, and invariant coverage for accounting, rounding, authorization, pause behavior, and emergency cases.
+3. **Add a local EVM workflow:** deploy contracts to Anvil with reproducible scripts and seeded demo accounts. Keep keys local and use test-only assets; do not require Docker for the basic workflow.
+4. **Build the backend projection:** add Spring Boot REST endpoints and a persistence adapter. Start with an in-memory repository for the quick local profile, then add PostgreSQL as an optional durable profile. Implement event ingestion with idempotency, checkpoints, retry behavior, and reorganization handling.
+5. **Connect the frontend to local services:** evolve the static showcase into the documented React application, connect through Wagmi/Viem to Anvil, and read/write contract state using user-approved wallet transactions. Keep a mock mode available for zero-setup previews.
+6. **Complete audit and operational views:** expose indexed transaction history, vault and user metrics, audit fingerprint verification, and health/indexer status through the backend API and dashboard.
+7. **Harden before any public testnet release:** run contract static analysis and security review, verify deployment configuration and role separation, exercise backend recovery paths, and document residual risks. Only then add an explicitly configured Sepolia deployment using externally supplied RPC credentials and test funds.
+
+The architecture and requirements documents describe the intended scope; this roadmap is a suggested implementation sequence, not a claim that the current demo meets production or security requirements.
