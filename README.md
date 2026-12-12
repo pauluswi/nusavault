@@ -46,3 +46,20 @@ The target system is a hybrid application: users transact with an ERC-4626 vault
 | Audit service | The browser computes a SHA-256 fingerprint from a simulated event record. It does not compare the record with a transaction on-chain. |
 
 At runtime, the browser owns the entire mock state: wallet balance, vault assets and shares, simulated strategy values, pause status, and recent events. Refreshing the page clears it. The demo preserves the documented component relationships as an interactive walkthrough, while omitting the infrastructure, persistence, and security guarantees of the target architecture.
+
+## Project structure
+
+```text
+nusavault/
+├── README.md             # Quick run instructions, demo walkthrough, and architecture notes
+├── demo.sh               # Starts the local Python static file server
+├── index.html            # Dashboard markup and controls
+├── styles.css            # Layout, visual styling, and responsive behavior
+├── app.js                # In-memory vault state and mock wallet/vault interactions
+├── nusavault.iml         # IntelliJ IDEA module metadata
+└── docs/
+    ├── REQUIREMENT.md    # Product scope, functional requirements, and acceptance criteria
+    └── arc42.md          # Target architecture, components, runtime views, and decisions
+```
+
+The showcase has no build step: `index.html` loads `styles.css` and `app.js` directly. The `docs/` files describe the broader target system; the current runnable demo is the small static app above.
