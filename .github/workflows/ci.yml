@@ -40,9 +40,12 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.3.6
-      - name: Validate Foundry configuration
+      - name: Install pinned OpenZeppelin dependency
         working-directory: contracts
-        run: forge config --json > /dev/null
+        run: forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2
+      - name: Build and test contracts
+        working-directory: contracts
+        run: forge test
 
   backend:
     name: Backend workspace checks

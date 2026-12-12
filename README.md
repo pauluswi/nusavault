@@ -36,11 +36,11 @@ The target system is a hybrid application: users transact with an ERC-4626 vault
 | --- | --- |
 | React dashboard | `index.html`, `styles.css`, and `app.js` render the dashboard and handle user actions. |
 | MetaMask-compatible wallet | A connect/disconnect toggle uses a fixed demo address. It does not access a wallet extension or sign transactions. |
-| Ethereum Sepolia / local Anvil | A display-only mock chain ID (`31,337`). There is no EVM node, RPC endpoint, or contract deployment. |
-| Mock USDC ERC-20 | The faucet and `wallet` value in the in-memory state simulate token minting and balances. |
-| NusaVault ERC-4626 contract | JavaScript state and handlers simulate deposits, withdrawals, shares, and share price. This is a product demo, not an ERC-4626 implementation. |
-| Strategy adapter | The `strategy` and `yield` values simulate allocation and harvests; no external DeFi protocol is called. |
-| Vault governance | A local `paused` flag models the operator pause control and blocks deposits. It does not provide role-based access control. |
+| Ethereum Sepolia / local Anvil | A display-only mock chain ID (`31,337`) in the browser. The Solidity contracts run in Foundry tests but are not deployed to a node or connected to the showcase. |
+| Mock USDC ERC-20 | `contracts/src/MockUSDC.sol` is a six-decimal test token. The browser faucet separately simulates token minting and balances in memory. |
+| NusaVault ERC-4626 contract | `contracts/src/NusaVault.sol` implements the local ERC-4626 vault. The browser dashboard still uses separate JavaScript state and is not an ERC-4626 client. |
+| Strategy adapter | `contracts/src/SimulatedStrategy.sol` holds mock assets and mints mock USDC on authorized harvests. The browser's own `strategy` and `yield` values remain in-memory simulations. |
+| Vault governance | `contracts/src/VaultGovernance.sol` gates pause and strategy actions by roles. The browser's pause control is still only local UI state. |
 | Spring Boot API and Web3j integration | Browser event handlers stand in for API calls and blockchain reads. No backend process or REST endpoints are running. |
 | Event indexer and PostgreSQL | The `txs` array is an in-memory activity projection. Events appear immediately, without blockchain logs, persistence, checkpoints, or reorg handling. |
 | Audit service | The browser computes a SHA-256 fingerprint from a simulated event record. It does not compare the record with a transaction on-chain. |
@@ -59,7 +59,7 @@ nusavault/
 ├── styles.css            # Layout, visual styling, and responsive behavior
 ├── app.js                # In-memory vault state and mock wallet/vault interactions
 ├── nusavault.iml         # IntelliJ IDEA module metadata
-├── contracts/            # Foundry workspace (scaffold; contracts not implemented yet)
+├── contracts/            # Foundry vault, mock token, strategy, governance, and tests
 ├── backend/              # Maven Java 21 workspace (build scaffold)
 ├── frontend/             # Frontend workspace checks; root static demo remains active
 └── docs/
@@ -71,34 +71,35 @@ The showcase has no build step: `index.html` loads `styles.css` and `app.js` dir
 
 ### CI checks
 
-GitHub Actions runs independent, Docker-free checks for the browser demo, frontend workspace, Foundry configuration, and Java backend scaffold. The same checks can be run locally:
+GitHub Actions runs independent, Docker-free checks for the browser demo, frontend workspace, Solidity contracts, and Java backend scaffold. The same checks can be run locally:
 
 ```sh
 node --check app.js
 sh -n demo.sh
 npm --prefix frontend run check
-(cd contracts && forge config --json > /dev/null)
+(cd contracts && forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2)
+(cd contracts && forge test)
 mvn --batch-mode --no-transfer-progress -f backend/pom.xml verify
 ```
 
-The contract job currently validates configuration only because Solidity implementation is the next roadmap step. The backend Maven check compiles its marker class; it does not yet run application tests.
+The backend Maven check compiles its marker class; it does not yet run application tests. The static browser demo remains independent of the contracts workspace.
 
 ## Design decisions and demo limitations
 
 ### Design decisions
 
 - **Keep the quick run dependency-free.** Use plain HTML, CSS, and JavaScript served by Python's built-in static server, so the demo needs no package install, build step, Docker, database, or blockchain node.
-- **Keep the documented architecture as the product direction.** The showcase models the user-visible flow from wallet to vault to indexed activity, while the architecture docs remain the reference for the intended React, Solidity, Spring Boot, Web3j, and PostgreSQL system.
+- **Keep the documented architecture as the product direction.** The showcase models the user-visible flow from wallet to vault to indexed activity. The Solidity contracts implement the local vault layer; the architecture docs remain the reference for the intended React, Spring Boot, Web3j, and PostgreSQL system.
 - **Use deterministic product behavior with explicit simulation.** The wallet address and chain identifier are demo values; balances, shares, strategy allocation, harvests, and transaction events live in one browser state object and reset on refresh.
-- **Demonstrate the core vault concepts.** Deposits issue mock shares, withdrawals redeem a position, operator pause blocks deposits, and simulated harvests change asset value and share price. These simplified calculations are for illustrating the flow, not an ERC-4626 accounting implementation.
+- **Demonstrate the core vault concepts in two runnable forms.** The browser uses lightweight JavaScript state for zero-setup previews; the Foundry workspace implements and tests the Solidity vault, mock token, simulated strategy, and role-based governance.
 - **Keep audit verification inspectable.** The browser computes a SHA-256 fingerprint from the visible mock event fields, so the audit interaction can be demonstrated without a backend.
 
 ### Current demo limitations
 
-- No Solidity contracts, EVM execution, real ERC-20 token, wallet extension, transaction signing, Sepolia connection, or RPC provider.
+- The Solidity contracts have no deployed local node or browser connection. There is no wallet extension, transaction signing, Sepolia connection, or RPC provider. MockUSDC is a test token, not a real stablecoin.
 - No React application, Spring Boot service, REST API, Web3j integration, PostgreSQL database, persistent storage, or background event indexer.
 - The displayed activity is created immediately in memory; it has no pending/failure states, block confirmations, duplicate handling, restart recovery, or chain reorganization support.
-- Vault accounting, simulated yield, and strategy allocation are simplified for the dashboard. They do not implement ERC-4626 rounding and security requirements or produce real returns.
+- The browser's vault accounting remains a separate simplified simulation. Solidity tests exercise ERC-4626 rounding and local mock liquidity; neither implementation produces real returns.
 - The pause control is a local UI state, not authenticated role-based governance. The audit fingerprint only checks the locally constructed demo record; it does not verify an on-chain transaction.
 - State is shared only within the current page session and is cleared by refresh. There is no multi-user isolation or persistence.
 
@@ -109,7 +110,7 @@ The demo is an educational portfolio showcase, not a production vault, audited c
 The steps below move from the current browser prototype toward the target system in [`docs/arc42.md`](docs/arc42.md). Keep the mock demo runnable throughout so contributors can still explore the product without external services.
 
 1. **Project foundations (in place):** organize `contracts/`, `backend/`, and `frontend/` workspaces; pin the CI toolchain versions; document local setup and workspace configuration; add CI checks for each component.
-2. **Implement the local contract layer:** use Foundry and OpenZeppelin to build MockUSDC, an ERC-4626 vault, simulated strategy, and role-based governance. Add unit, fuzz, and invariant coverage for accounting, rounding, authorization, pause behavior, and emergency cases.
+2. **Local contract layer (implemented):** MockUSDC, the ERC-4626 vault, simulated strategy, role-based governance, and Foundry unit/fuzz/invariant coverage are in `contracts/`. CI is configured to compile and run these tests; the browser demo is not connected to them yet.
 3. **Add a local EVM workflow:** deploy contracts to Anvil with reproducible scripts and seeded demo accounts. Keep keys local and use test-only assets; do not require Docker for the basic workflow.
 4. **Build the backend projection:** add Spring Boot REST endpoints and a persistence adapter. Start with an in-memory repository for the quick local profile, then add PostgreSQL as an optional durable profile. Implement event ingestion with idempotency, checkpoints, retry behavior, and reorganization handling.
 5. **Connect the frontend to local services:** evolve the static showcase into the documented React application, connect through Wagmi/Viem to Anvil, and read/write contract state using user-approved wallet transactions. Keep a mock mode available for zero-setup previews.

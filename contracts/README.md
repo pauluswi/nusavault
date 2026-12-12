@@ -1,7 +1,15 @@
 # Contracts workspace
 
-This workspace is prepared for the Foundry and Solidity implementation described in [`../docs/REQUIREMENT.md`](../docs/REQUIREMENT.md) and [`../docs/arc42.md`](../docs/arc42.md).
+This workspace contains the local Solidity implementation described in [`../docs/REQUIREMENT.md`](../docs/REQUIREMENT.md) and [`../docs/arc42.md`](../docs/arc42.md).
 
-The contracts are not implemented yet. Foundry configuration pins Solidity 0.8.24 and defines the standard `src/`, `test/`, and `script/` layout. CI currently validates the Foundry configuration; contract compilation and tests will be added with the next roadmap step.
+Install the pinned OpenZeppelin dependency, then run the contract suite:
 
-No local chain or Docker service is required for configuration checks.
+```sh
+cd contracts
+forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2
+forge test
+```
+
+Foundry configuration pins Solidity 0.8.24 and the contracts use OpenZeppelin Contracts 5.0.2. Tests cover ERC-4626 deposit/mint/withdraw/redeem behavior, authorization, pausing, strategy allocation and liquidity, simulated harvest, donation resistance, fuzzed conversions, and accounting invariants.
+
+No long-running Anvil node, database, or Docker service is needed; Forge runs the test EVM in-process. For a manual deployment, initialize the governance contract with the vault, grant operator roles to selected accounts, and grant the strategy MockUSDC's `MINTER_ROLE`. The strategy is local-only: authorized harvest calls mint MockUSDC into strategy custody to illustrate yield accounting.
