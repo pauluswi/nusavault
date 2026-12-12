@@ -33,6 +33,21 @@ Open the URL printed by the launcher (usually <http://127.0.0.1:4173>). Connect 
 
 The browser defaults to an empty in-memory preview. If the local launcher has deployed contracts, **Connect local account** switches to Anvil-backed mode. Browser activity history still resets on refresh; vault balances remain on Anvil until the node is stopped.
 
+### End-to-end Anvil UI walkthrough
+
+Run `./local-demo.sh`, open the printed URL, then follow these steps in the dashboard. The launcher starts with a fresh local chain and seeds the deployer account with 100,000 MockUSDC.
+
+1. Select **Connect local account**. The dashboard switches to **LOCAL ANVIL** and displays the deployer account.
+2. Select **Mint test USDC**. This adds 2,500 MockUSDC to the account, for a wallet balance of 102,500 USDC.
+3. Enter `100` and select **Deposit USDC**. The UI submits approval if needed, then deposits into the ERC-4626 vault. Expect a **$100.00 TVL**, **$100.00 position**, **100.00 nUSDC shares**, and 102,400 USDC in the wallet.
+4. Select **Allocate**. Expect 72 USDC to move into the strategy; the vault TVL and position remain $100.00.
+5. Select **Harvest yield**. The demo harvest adds 0.42 MockUSDC. Expect TVL and position to rise to $100.42.
+6. Select the pause control. The deposit button becomes disabled with the “Vault deposits are paused” title. Select the control again to resume deposits.
+7. Enter `10` and select **Withdraw**. Expect a $10.00 withdrawal, approximately 9.96 shares burned, a **$90.42 TVL**, a **$90.42 position**, and a 102,410 USDC wallet balance.
+8. Check **Recent transactions**. It should show confirmed entries for withdrawal, harvest, allocation, and deposit, with local Anvil transaction hashes. Pause and resume are governance transactions but are not listed as vault activity rows.
+
+The exact transaction hashes vary on each fresh deployment. The balances above assume the default fresh-chain seed and the listed actions in order. Stop the launcher with `Ctrl+C` when finished; Anvil state and its generated deployment file are removed.
+
 1. **Connect:** In preview mode, **Connect wallet** selects the fixed mock account. With a live deployment, **Connect local account** uses Anvil's first unlocked dev account.
 2. **Get tokens:** Select **Get mock USDC** or **Get tokens**. Preview mode adds 2,500 in memory. Local mode mints 2,500 MockUSDC on Anvil through the deployer account's minter role.
 3. **Deposit:** Enter an amount or choose **MAX**, then select **Deposit USDC**. The local mode sends token approval if needed, then calls the Solidity vault's `deposit`; preview mode updates its in-memory shares.
