@@ -38,7 +38,26 @@ Open the URL printed by the launcher (usually <http://127.0.0.1:4173>). Connect 
 - **Dashboard stays in demo mode or “Connect local account” is unavailable:** Confirm the launcher completed deployment and that `contracts/deployments/anvil.json` exists while it is running. Refresh the page at the printed URL. If you opened the page via another hostname or port, use the launcher's URL instead; the app only accepts the configured local Anvil endpoint.
 - **A transaction fails or times out:** Make sure the launcher is still running and the dashboard is connected to the deployer's local account. Governance actions such as allocation, harvest, pause, and resume require that account. Restarting the launcher resets Anvil and redeploys a clean stack.
 
-To use non-default ports together, set both variables, for example `ANVIL_PORT=8546 PORT=4174 ./local-demo.sh`.
+#### End-to-end occupied-port recovery
+
+If the default Anvil port (`8545`) or dashboard port (`4173`) is occupied, choose two unused ports and restart the launcher with both overrides. For example, from the repository root:
+
+```sh
+ANVIL_PORT=8546 PORT=4174 ./local-demo.sh
+```
+
+Wait for the launcher to report successful deployment and print `http://127.0.0.1:4174`. Open that exact URL. The dashboard should first show **ANVIL READY**; select **Connect local account** and confirm it changes to **LOCAL ANVIL**. These checks confirm the page is using the deployment on the alternate RPC port and that its browser origin matches Anvil's CORS setting.
+
+You can also verify the generated config and chain from another terminal while the launcher is running:
+
+```sh
+python3 -c 'import json, urllib.request; d=json.load(urllib.request.urlopen("http://127.0.0.1:4174/contracts/deployments/anvil.json")); print("RPC:", d["rpcUrl"], "chain:", d["chainId"])'
+curl -s -H 'content-type: application/json' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' \
+  http://127.0.0.1:8546
+```
+
+Expect `RPC: http://127.0.0.1:8546 chain: 31337` and an RPC result of `0x7a69` (chain ID 31337). To confirm transactions work, mint test USDC, deposit `100`, and check for **$100.00 TVL** and **100.00 nUSDC shares**. Stop the launcher with `Ctrl+C`; it stops Anvil and removes the generated deployment config. If either alternate port is also occupied, repeat with different free values for both variables.
 
 ## Demo features and walkthrough
 
