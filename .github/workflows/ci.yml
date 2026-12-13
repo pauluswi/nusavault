@@ -58,5 +58,5 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
-      - name: Build backend scaffold
+      - name: Build backend API
         run: mvn --batch-mode --no-transfer-progress -f backend/pom.xml verify

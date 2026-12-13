@@ -102,11 +102,11 @@ The target system is a hybrid application: users transact with an ERC-4626 vault
 | NusaVault ERC-4626 contract | `contracts/src/NusaVault.sol` backs local-mode reads, deposits, and withdrawals. Preview mode uses separate JavaScript accounting. |
 | Strategy adapter | `contracts/src/SimulatedStrategy.sol` holds MockUSDC and mints test tokens on authorized harvests. Preview mode simulates those values in memory. |
 | Vault governance | `contracts/src/VaultGovernance.sol` role-gates local allocation, harvest, pause, and resume actions. Preview mode uses a local boolean flag. |
-| Spring Boot API and Web3j integration | Browser event handlers stand in for API calls and blockchain reads. No backend process or REST endpoints are running. |
-| Event indexer and PostgreSQL | Local mode displays transaction receipts in an in-memory session list; it does not decode events or persist history. Preview mode shows mock events. |
-| Audit service | The browser computes a SHA-256 fingerprint from activity fields. The receipt hash is the local chain reference; the fingerprint is not an on-chain audit proof. |
+| Spring Boot API and Web3j integration | `backend/` exposes a local REST API and mock normalized-event ingestion boundary. There is no Web3j RPC reader yet, and the dashboard is not connected to this API. |
+| Event indexer and PostgreSQL | Backend batches update a retry-safe, reorg-aware in-memory projection. The dashboard still keeps its own session receipt list. No PostgreSQL adapter or automatic chain polling is included yet. |
+| Audit service | The backend can fingerprint normalized indexed event records; the dashboard separately fingerprints its visible activity fields. Neither fingerprint proves chain inclusion; transaction hashes and contract logs remain the chain references. |
 
-In preview mode, the browser owns all state. In local mode, Anvil owns token and vault state while the browser keeps only connection state and recent receipts. Stopping Anvil resets the local chain; refreshing the page clears the receipt list. Neither mode includes backend indexing or durable storage.
+In preview mode, the browser owns all state. In local mode, Anvil owns token and vault state while the browser keeps connection state and recent receipts. The Spring Boot projection is a separate optional process and accepts normalized event batches; it is not automatically fed from Anvil yet. Stopping either local process resets its in-memory state.
 
 ## Project structure
 
@@ -115,38 +115,43 @@ nusavault/
 ├── .github/workflows/ci.yml # CI checks for the demo and each workspace
 ├── .gitignore               # Ignores generated tool and build output
 ├── README.md                # Quick run instructions, demo walkthrough, and architecture notes
-├── demo.sh               # Starts the local Python static file server
-├── local-demo.sh         # Starts Anvil, deploys contracts, and serves the local-chain UI
-├── index.html            # Dashboard markup and controls
-├── styles.css            # Layout, visual styling, and responsive behavior
+├── demo.sh                  # Starts the local Python static file server
+├── local-demo.sh            # Starts Anvil, deploys contracts, and serves the local-chain UI
+├── index.html               # Dashboard markup and controls
+├── styles.css               # Layout, visual styling, and responsive behavior
 ├── app.js                   # Preview simulation and local Anvil JSON-RPC interactions
 ├── nusavault.iml         # IntelliJ IDEA module metadata
 ├── contracts/            # Foundry vault, mock token, strategy, governance, deployment, and tests
 │   ├── script/DeployAnvil.s.sol # Deploys the local stack and writes its addresses
 │   └── deployments/       # Generated Anvil address file (ignored by Git)
-├── backend/              # Maven Java 21 workspace (build scaffold)
-├── frontend/             # Frontend workspace checks; root static demo remains active
+├── backend/                 # Spring Boot API and in-memory event projection
+│   ├── pom.xml              # Java 21 / Spring Boot build and dependencies
+│   ├── README.md            # Local API run instructions, routes, and event-batch format
+│   └── src/main/
+│       ├── java/com/nusavault/ # API controllers, event projection, domain, and memory adapter
+│       └── resources/application.yml # Loopback server and local CORS configuration
+├── frontend/                # Frontend workspace checks; root static demo remains active
 └── docs/
     ├── REQUIREMENT.md    # Product scope, functional requirements, and acceptance criteria
     └── arc42.md          # Target architecture, components, runtime views, and decisions
 ```
 
-The showcase has no frontend build step: `index.html` loads `styles.css` and `app.js` directly. The `docs/` files describe the broader target system; the local Anvil mode only supplies the contract layer. The backend and frontend workspaces remain scaffolds and do not yet contain the full documented application.
+The showcase has no frontend build step: `index.html` loads `styles.css` and `app.js` directly. The `docs/` files describe the broader target system; the local Anvil mode supplies the contract layer. The backend now contains an initial API and in-memory projection, while the frontend workspace remains a check scaffold; neither is the full documented application yet.
 
 ### CI checks
 
-GitHub Actions runs independent, Docker-free checks for the browser demo, frontend workspace, Solidity contracts, and Java backend scaffold. The same checks can be run locally:
+GitHub Actions runs independent, Docker-free checks for the browser demo, frontend workspace, Solidity contracts, and Spring Boot backend. The same checks can be run locally:
 
 ```sh
 node --check app.js
-sh -n demo.sh
+sh -n demo.sh local-demo.sh
 npm --prefix frontend run check
 (cd contracts && forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2)
 (cd contracts && forge fmt --check && forge build && forge test)
 mvn --batch-mode --no-transfer-progress -f backend/pom.xml verify
 ```
 
-The backend Maven check compiles its marker class; it does not yet run application tests. The static browser demo remains independent of the contracts workspace.
+The backend Maven check compiles the Spring Boot API; the API is not yet wired to the dashboard or directly connected to Anvil. It accepts normalized event batches from a mock indexer client. The static browser demo remains independent of the backend.
 
 ## Design decisions and demo limitations
 
@@ -161,8 +166,8 @@ The backend Maven check compiles its marker class; it does not yet run applicati
 ### Current demo limitations
 
 - Local Anvil uses an unlocked development account and accepts transactions without wallet confirmation. There is no wallet extension, externally signed transaction, Sepolia connection, or remote RPC provider. MockUSDC is a test token, not a real stablecoin.
-- No React application, Spring Boot service, REST API, Web3j integration, PostgreSQL database, persistent storage, or background event indexer.
-- The displayed activity is created immediately in memory; it has no pending/failure states, block confirmations, duplicate handling, restart recovery, or chain reorganization support.
+- No React application, Web3j RPC reader, PostgreSQL persistence, or continuously running chain poller. The current Spring Boot API accepts normalized event batches; its in-memory projection resets on restart.
+- Dashboard activity is still a browser-session receipt list; it has no pending/failure states, block confirmations, restart recovery, or chain reorganization support. The separate backend event projection does handle duplicate batches and block reorganization, but is not yet connected to Anvil.
 - Preview-mode accounting remains a separate simplified simulation. Solidity mode reads actual local contract balances and receipts; neither mode produces real returns.
 - Local governance controls work only from the deployer account granted operator roles at deployment. The audit fingerprint does not verify an on-chain transaction.
 - Local chain state is held in Anvil memory and ends when the launcher stops. Browser receipt history is session-only; preview state resets on refresh. There is no multi-user isolation or persistent storage.
@@ -176,7 +181,7 @@ The steps below move from the current browser prototype toward the target system
 1. **Project foundations (in place):** organize `contracts/`, `backend/`, and `frontend/` workspaces; pin the CI toolchain versions; document local setup and workspace configuration; add CI checks for each component.
 2. **Local contract layer (implemented):** MockUSDC, the ERC-4626 vault, simulated strategy, role-based governance, and Foundry unit/fuzz/invariant coverage are in `contracts/`.
 3. **Local Anvil workflow (implemented):** `DeployAnvil.s.sol` deploys the contracts, writes UI configuration, and `local-demo.sh` connects the dashboard to the local JSON-RPC node. Local account signing uses Anvil's unlocked dev account; no external keys or Docker are needed.
-4. **Build the backend projection:** add Spring Boot REST endpoints and a persistence adapter. Start with an in-memory repository for the quick local profile, then add PostgreSQL as an optional durable profile. Implement event ingestion with idempotency, checkpoints, retry behavior, and reorganization handling.
+4. **Build the backend projection (in progress):** the Java 21 Spring Boot API now exposes health, vault projection, transaction, audit fingerprint, and indexer endpoints. Its default in-memory adapter supports idempotent normalized event batches, checkpoints, replay-safe retries, and block reorganization rollback. Next add a Web3j event source and optional PostgreSQL adapter for a durable profile.
 5. **Connect the frontend to local services:** evolve the static showcase into the documented React application, connect through Wagmi/Viem to Anvil, and read/write contract state using user-approved wallet transactions. Keep a mock mode available for zero-setup previews.
 6. **Complete audit and operational views:** expose indexed transaction history, vault and user metrics, audit fingerprint verification, and health/indexer status through the backend API and dashboard.
 7. **Harden before any public testnet release:** run contract static analysis and security review, verify deployment configuration and role separation, exercise backend recovery paths, and document residual risks. Only then add an explicitly configured Sepolia deployment using externally supplied RPC credentials and test funds.

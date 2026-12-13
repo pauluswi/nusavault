@@ -1,0 +1,12 @@
+server:
+  address: 127.0.0.1
+  port: ${NUSAVAULT_API_PORT:8080}
+
+spring:
+  application:
+    name: nusavault-backend
+
+nusavault:
+  persistence: in-memory
+  cors:
+    allowed-origins: ${NUSAVAULT_CORS_ORIGINS:http://localhost:4173,http://127.0.0.1:4173,http://127.0.0.1:4174}
