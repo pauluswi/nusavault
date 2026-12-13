@@ -36,6 +36,10 @@
     txs: [],
     seq: 1,
     localDeployment: null,
+    indexedEvents: [],
+    indexerState: null,
+    indexerCheckpoint: -1,
+    indexerError: null,
     rpcId: 0
   };
   const $ = (id) => document.getElementById(id);
@@ -110,21 +114,45 @@
     $('harvestButton').disabled = state.assets <= 0 || (local && !operator);
     $('harvestButton').style.opacity = $('harvestButton').disabled ? '.5' : '1';
 
-    $('indexStatus').innerHTML = `<i></i> ${local ? 'ANVIL RECEIPTS' : 'INDEXER SYNCED'}`;
-    $('activitySource').textContent = local ? '· Local receipts (session only)' : '· Mock event indexer';
-    $('activityHealth').innerHTML = `<i></i> ${local ? 'Local chain connected' : 'All events indexed'}`;
+    const indexerOnline = Boolean(state.localDeployment && state.indexerState &&
+      ['CONNECTED', 'SYNCING', 'RETRYING'].includes(state.indexerState));
+    const activityItems = indexerOnline ? state.indexedEvents : state.txs;
+    const statusLabel = indexerOnline ? `API ${state.indexerState}` :
+      local ? 'ANVIL RECEIPTS' : 'INDEXER SYNCED';
+    $('indexStatus').innerHTML = `<i></i> ${statusLabel}`;
+    $('activitySource').textContent = indexerOnline ? '· Backend indexed Anvil events' :
+      local ? '· Local receipts · API unavailable' : '· Mock event indexer';
+    $('activityHealth').innerHTML = `<i></i> ${indexerOnline
+      ? `Indexed through block ${Math.max(0, state.indexerCheckpoint).toLocaleString('en-US')}`
+      : local ? 'Local chain connected' : 'All events indexed'}`;
     const displayedChain = state.localDeployment
       ? `Anvil chain · ${Number(state.localDeployment.chainId).toLocaleString('en-US')}`
       : `Mock chain · ${MOCK_CHAIN_ID.toLocaleString('en-US')}`;
     $('chainFooter').innerHTML = `<i></i> ${displayedChain}`;
-    $('txCount').textContent = state.txs.length;
-    $('transactions').innerHTML = state.txs.length
-      ? state.txs.map((tx) => `<tr><td><div class="tx-type"><span class="tx-icon ${tx.type === 'Withdraw' ? 'withdraw' : ''} ${tx.type === 'Harvest' ? 'harvest' : ''} ${tx.type === 'Allocate' ? 'allocate' : ''}">${tx.type === 'Deposit' ? '↓' : tx.type === 'Harvest' ? '✳' : tx.type === 'Allocate' ? '⇢' : '↑'}</span>${tx.type}</div></td><td>${fmt(tx.amount)} USDC</td><td>${fmt(tx.shares)} nUSDC</td><td><a class="tx-hash" href="#audit" data-audit="${tx.hash}">${short(tx.hash)}</a></td><td>${tx.time}</td><td><span class="tx-status">✓ Confirmed</span></td></tr>`).join('')
+    $('txCount').textContent = activityItems.length;
+    $('transactions').innerHTML = activityItems.length
+      ? activityItems.map((tx) => renderActivityRow(tx, indexerOnline)).join('')
       : '<tr class="empty-row"><td colspan="6"><span class="empty-icon">↗</span><strong>No transactions yet</strong><span>Your deposits and withdrawals will appear here.</span></td></tr>';
     document.querySelectorAll('[data-audit]').forEach((el) => el.addEventListener('click', (event) => {
       event.preventDefault();
       openAudit(el.dataset.audit);
     }));
+  }
+
+  function renderActivityRow(tx, indexed) {
+    const type = tx.type;
+    const iconClass = type === 'Withdraw' ? 'withdraw' :
+      type === 'Harvest' ? 'harvest' : type === 'Allocate' ? 'allocate' : '';
+    const icon = type === 'Deposit' ? '↓' : type === 'Harvest' ? '✳' :
+      type === 'Allocate' ? '⇢' : type === 'Pause' ? 'Ⅱ' : type === 'Resume' ? '▶' : '↑';
+    const amount = indexed ? Number(BigInt(tx.assetAmount || '0')) / 1_000_000 : tx.amount;
+    const shares = indexed ? Number(BigInt(tx.shareAmount || '0')) / 1_000_000_000 : tx.shares;
+    const amountLabel = ['Pause', 'Resume'].includes(type) ? '—' : `${fmt(amount)} USDC`;
+    const sharesLabel = ['Pause', 'Resume'].includes(type) ? '—' : `${fmt(shares)} nUSDC`;
+    const time = indexed ? new Date(tx.timestamp).toLocaleString() : tx.time;
+    const hash = tx.transactionHash || tx.hash;
+    const status = indexed ? '✓ Indexed' : '✓ Confirmed';
+    return `<tr><td><div class="tx-type"><span class="tx-icon ${iconClass}">${icon}</span>${type}</div></td><td>${amountLabel}</td><td>${sharesLabel}</td><td><a class="tx-hash" href="#audit" data-audit="${hash}">${short(hash)}</a></td><td>${time}</td><td><span class="tx-status">${status}</span></td></tr>`;
   }
 
   let toastTimer;
@@ -192,11 +220,56 @@
       if (!response.ok) return;
       const config = await response.json();
       if (!config.asset || !config.vault || !config.governance || !config.strategy) return;
-      if (await deploymentIsLive(config)) state.localDeployment = config;
+      if (await deploymentIsLive(config)) {
+        state.localDeployment = config;
+        await refreshIndexedEvents();
+      }
     } catch {
       // Missing deployment file means the no-setup in-memory preview remains active.
     }
     render();
+  }
+
+  async function refreshIndexedEvents() {
+    const deployment = state.localDeployment;
+    if (!deployment?.apiUrl) return;
+    try {
+      const base = new URL(deployment.apiUrl);
+      if (!['127.0.0.1', 'localhost', '::1'].includes(base.hostname)) throw new Error('API must use loopback');
+      const statusResponse = await fetch(new URL('/api/v1/indexer/status', base), {cache: 'no-store'});
+      if (!statusResponse.ok) throw new Error(`Indexer status returned HTTP ${statusResponse.status}`);
+      const status = await statusResponse.json();
+      if (Number(status.chainId) !== Number(deployment.chainId) ||
+          !['CONNECTED', 'SYNCING', 'RETRYING'].includes(status.state)) {
+        state.indexerState = status.state || 'WAITING';
+        state.indexerCheckpoint = Number(status.lastIndexedBlock ?? -1);
+        state.indexedEvents = [];
+        state.indexerError = null;
+        return;
+      }
+      const params = new URLSearchParams({
+        chainId: String(deployment.chainId), vaultAddress: deployment.vault, page: '0', size: '50'
+      });
+      const eventsResponse = await fetch(new URL(`/api/v1/transactions?${params}`, base), {cache: 'no-store'});
+      if (!eventsResponse.ok) throw new Error(`Transactions returned HTTP ${eventsResponse.status}`);
+      const page = await eventsResponse.json();
+      state.indexedEvents = (page.items || []).map((event) => ({
+        ...event,
+        type: ({WITHDRAW: 'Withdraw', DEPOSIT: 'Deposit', ALLOCATE: 'Allocate',
+          HARVEST: 'Harvest', PAUSE: 'Pause', UNPAUSE: 'Resume'})[event.type] || event.type,
+        time: new Date(event.timestamp).toLocaleString()
+      }));
+      state.indexerState = status.state;
+      state.indexerCheckpoint = Number(status.lastIndexedBlock ?? -1);
+      state.indexerError = null;
+    } catch (error) {
+      state.indexerState = null;
+      state.indexerCheckpoint = -1;
+      state.indexedEvents = [];
+      state.indexerError = error.message;
+    } finally {
+      render();
+    }
   }
 
   async function connect() {
@@ -511,9 +584,12 @@
   }
 
   async function openAudit(hash) {
-    const tx = state.txs.find((item) => item.hash === hash);
+    const indexed = state.indexedEvents.find((item) => item.transactionHash === hash);
+    const tx = indexed || state.txs.find((item) => item.hash === hash);
     if (!tx) return;
-    const source = `${tx.hash}|${tx.type}|${tx.amount.toFixed(2)}|${tx.shares.toFixed(6)}`;
+    const amount = indexed ? Number(BigInt(tx.assetAmount || '0')) / 1_000_000 : tx.amount;
+    const shares = indexed ? Number(BigInt(tx.shareAmount || '0')) / 1_000_000_000 : tx.shares;
+    const source = `${hash}|${tx.type}|${amount.toFixed(2)}|${shares.toFixed(6)}`;
     let digest;
     if (window.crypto?.subtle) {
       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
@@ -546,8 +622,15 @@
   $('modal').addEventListener('click', (event) => {
     if (event.target === $('modal')) $('modal').classList.remove('open');
   });
-  $('viewAll').addEventListener('click', () => toast(`${state.txs.length} ${state.mode === 'local' ? 'local receipt' : 'mock event'}${state.txs.length === 1 ? '' : 's'} in this session`));
+  $('viewAll').addEventListener('click', () => {
+    const count = state.indexerState && ['CONNECTED', 'SYNCING', 'RETRYING'].includes(state.indexerState)
+      ? state.indexedEvents.length : state.txs.length;
+    const source = state.indexerState && ['CONNECTED', 'SYNCING', 'RETRYING'].includes(state.indexerState)
+      ? 'indexed Anvil event' : state.mode === 'local' ? 'local receipt' : 'mock event';
+    toast(`${count} ${source}${count === 1 ? '' : 's'} available`);
+  });
 
   render();
   loadDeployment();
+  setInterval(refreshIndexedEvents, 2000);
 })();

@@ -109,6 +109,7 @@ fi
 
 echo "Deploying NusaVault to local Anvil (chain 31337)..."
 (cd "$ROOT/contracts" && ANVIL_ACCOUNT="$ANVIL_ACCOUNT" ANVIL_RPC_URL="$RPC_URL" \
+  NUSAVAULT_API_URL="http://127.0.0.1:$BACKEND_PORT" \
   "$FORGE_BIN" script script/DeployAnvil.s.sol:DeployAnvil --rpc-url "$RPC_URL" \
   --unlocked --sender "$ANVIL_ACCOUNT" --broadcast)
 

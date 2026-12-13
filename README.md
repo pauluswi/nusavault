@@ -16,7 +16,7 @@ Use `demo.sh` when you want to explore the dashboard without setting up blockcha
 
 Open the URL printed by the script (usually <http://localhost:4173>). Stop the server with `Ctrl+C`.
 
-All preview state lives in browser memory and resets on refresh. The wallet, token, chain, strategy, transaction indexer, and audit fingerprint are simulated. No Docker, database, wallet extension, blockchain node, or real funds are involved.
+In preview mode, wallet, token, chain, strategy, transaction indexer, and audit fingerprint state live in browser memory and reset on refresh. The optional local mode uses Anvil contracts and can start the in-memory Spring Boot event indexer. No Docker, persistent database, wallet extension, or real funds are involved.
 
 ### `local-demo.sh`: dashboard connected to Solidity contracts
 
@@ -29,7 +29,7 @@ Use `local-demo.sh` when you want to exercise the Solidity vault on a local Anvi
 
 Open the URL printed by the launcher (usually <http://127.0.0.1:4173>). Connect using Anvil's unlocked development account; no private key or browser wallet is needed. Stop with `Ctrl+C`; Anvil and the generated address file are removed. If port 4173 is occupied, set `PORT` (the matching loopback CORS origin is configured automatically).
 
-To also start the Spring Boot API and have it index the local vault events, use `START_BACKEND=1 ./local-demo.sh`. This optional mode requires Java 21+ and Maven; the default launcher remains Anvil plus the dashboard. The API is at <http://127.0.0.1:8080>, and its `/api/v1/indexer/status` endpoint shows indexing progress. The backend uses in-memory storage and shuts down with the launcher. No Docker or PostgreSQL is used.
+To also start the Spring Boot API and have it index the local vault events, use `START_BACKEND=1 ./local-demo.sh`. This optional mode requires Java 21+ and Maven; the default launcher remains Anvil plus the dashboard. The API is at <http://127.0.0.1:8080>, and its `/api/v1/indexer/status` endpoint shows indexing progress. In this mode, the dashboard activity feed reads decoded vault events from `/api/v1/transactions` and shows the indexer's state and latest indexed block. Without the API, it falls back to the browser's recent local receipts. The backend uses in-memory storage and shuts down with the launcher. No Docker or PostgreSQL is used.
 
 ### Troubleshooting `local-demo.sh`
 
@@ -106,10 +106,10 @@ The target system is a hybrid application: users transact with an ERC-4626 vault
 | Strategy adapter | `contracts/src/SimulatedStrategy.sol` holds MockUSDC and mints test tokens on authorized harvests. Preview mode simulates those values in memory. |
 | Vault governance | `contracts/src/VaultGovernance.sol` role-gates local allocation, harvest, pause, and resume actions. Preview mode uses a local boolean flag. |
 | Spring Boot API and blockchain integration | `backend/` exposes a local REST API and can poll the deployed local vault through loopback JSON-RPC when enabled. It currently uses Java's HTTP client rather than Web3j, and the dashboard is not connected to this API yet. |
-| Event indexer and PostgreSQL | The optional local Anvil poller updates a retry-safe, reorg-aware in-memory projection. The dashboard still keeps its own session receipt list. No PostgreSQL adapter or remote-chain polling is included yet. |
+| Event indexer and PostgreSQL | The optional local Anvil poller updates a retry-safe, reorg-aware in-memory projection, which the dashboard reads for its activity feed. No PostgreSQL adapter or remote-chain polling is included yet. |
 | Audit service | The backend can fingerprint normalized indexed event records; the dashboard separately fingerprints its visible activity fields. Neither fingerprint proves chain inclusion; transaction hashes and contract logs remain the chain references. |
 
-In preview mode, the browser owns all state. In local mode, Anvil owns token and vault state while the browser keeps connection state and recent receipts. When started with `START_BACKEND=1` (or its Anvil polling setting enabled), the separate Spring Boot process reads vault logs and updates its in-memory projection. Stopping either local process resets its in-memory state.
+In preview mode, the browser owns all state. In local mode, Anvil owns token and vault state while the browser keeps connection state. When started with `START_BACKEND=1` (or its Anvil polling setting enabled), the separate Spring Boot process reads vault logs and updates its in-memory projection; the dashboard polls that API for indexed activity and falls back to recent browser receipts if the API is unavailable. Stopping either local process resets its in-memory state.
 
 ## Project structure
 
@@ -154,7 +154,7 @@ npm --prefix frontend run check
 mvn --batch-mode --no-transfer-progress -f backend/pom.xml verify
 ```
 
-The backend Maven check compiles the Spring Boot API; the API is not yet wired to the dashboard or directly connected to Anvil. It accepts normalized event batches from a mock indexer client. The static browser demo remains independent of the backend.
+The backend Maven check compiles the Spring Boot API; the optional local poller reads Anvil logs and the static dashboard consumes its indexed transaction and status endpoints. The backend also accepts normalized event batches from a mock indexer client.
 
 ## Design decisions and demo limitations
 
@@ -170,7 +170,7 @@ The backend Maven check compiles the Spring Boot API; the API is not yet wired t
 
 - Local Anvil uses an unlocked development account and accepts transactions without wallet confirmation. There is no wallet extension, externally signed transaction, Sepolia connection, or remote RPC provider. MockUSDC is a test token, not a real stablecoin.
 - No React application, Web3j client, PostgreSQL persistence, or remote-chain polling. The optional Spring Boot Anvil poller reads only the local vault deployment; its in-memory projection resets on restart.
-- Dashboard activity is still a browser-session receipt list; it has no pending/failure states, block confirmations, restart recovery, or chain reorganization support. The separate backend event projection does handle duplicate batches and block reorganization, but is not yet connected to Anvil.
+- Without the optional backend, dashboard activity is a browser-session receipt list. The backend-connected feed shows indexed events and checkpoint status, but does not yet paginate beyond the latest 50 events or show pending transactions. The backend projection handles duplicate batches and block reorganization in memory; it resets when the process stops.
 - Preview-mode accounting remains a separate simplified simulation. Solidity mode reads actual local contract balances and receipts; neither mode produces real returns.
 - Local governance controls work only from the deployer account granted operator roles at deployment. The audit fingerprint does not verify an on-chain transaction.
 - Local chain state is held in Anvil memory and ends when the launcher stops. Browser receipt history is session-only; preview state resets on refresh. There is no multi-user isolation or persistent storage.
@@ -184,8 +184,8 @@ The steps below move from the current browser prototype toward the target system
 1. **Project foundations (in place):** organize `contracts/`, `backend/`, and `frontend/` workspaces; pin the CI toolchain versions; document local setup and workspace configuration; add CI checks for each component.
 2. **Local contract layer (implemented):** MockUSDC, the ERC-4626 vault, simulated strategy, role-based governance, and Foundry unit/fuzz/invariant coverage are in `contracts/`.
 3. **Local Anvil workflow (implemented):** `DeployAnvil.s.sol` deploys the contracts, writes UI configuration, and `local-demo.sh` connects the dashboard to the local JSON-RPC node. Local account signing uses Anvil's unlocked dev account; no external keys or Docker are needed.
-4. **Build the backend projection (in progress):** the Java 21 Spring Boot API exposes health, vault projection, transaction, audit fingerprint, and indexer endpoints. Its default in-memory adapter supports idempotent event batches, checkpoints, retries, and block reorganization rollback. The opt-in local poller reads vault logs from Anvil over loopback JSON-RPC. Next connect the dashboard projection and add an optional PostgreSQL adapter for a durable profile.
-5. **Connect the frontend to local services:** evolve the static showcase into the documented React application, connect through Wagmi/Viem to Anvil, and read/write contract state using user-approved wallet transactions. Keep a mock mode available for zero-setup previews.
+4. **Build the backend projection (implemented):** the Java 21 Spring Boot API exposes health, vault projection, transaction, audit fingerprint, and indexer endpoints. Its default in-memory adapter supports idempotent event batches, checkpoints, retries, and block reorganization rollback. The opt-in local poller reads vault logs from Anvil over loopback JSON-RPC, and the dashboard consumes its indexed activity feed. Next add an optional PostgreSQL adapter for a durable profile.
+5. **Evolve the frontend:** the static dashboard already reads local contracts and the optional indexed event feed. Move it toward the documented React application, connect through Wagmi/Viem, and use user-approved wallet transactions. Keep a mock mode available for zero-setup previews.
 6. **Complete audit and operational views:** expose indexed transaction history, vault and user metrics, audit fingerprint verification, and health/indexer status through the backend API and dashboard.
 7. **Harden before any public testnet release:** run contract static analysis and security review, verify deployment configuration and role separation, exercise backend recovery paths, and document residual risks. Only then add an explicitly configured Sepolia deployment using externally supplied RPC credentials and test funds.
 

@@ -33,6 +33,7 @@ contract DeployAnvil {
     function run() external {
         address deployer = vm.envAddress("ANVIL_ACCOUNT");
         string memory rpcUrl = vm.envOr("ANVIL_RPC_URL", string("http://127.0.0.1:8545"));
+        string memory apiUrl = vm.envOr("NUSAVAULT_API_URL", string("http://127.0.0.1:8080"));
         vm.startBroadcast(deployer);
 
         MockUSDC asset = new MockUSDC(deployer);
@@ -52,6 +53,8 @@ contract DeployAnvil {
         string memory config = string.concat(
             "{\n  \"chainId\": 31337,\n  \"rpcUrl\": \"",
             rpcUrl,
+            "\",\n  \"apiUrl\": \"",
+            apiUrl,
             "\",\n  \"deployer\": \"",
             _addressToString(deployer),
             "\",\n  \"asset\": \"",
