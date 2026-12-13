@@ -15,6 +15,7 @@ import com.nusavault.domain.IndexedChainEvent;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -96,11 +97,12 @@ public class AnvilEventIndexer {
     }
 
     private void pollAnvil() throws IOException {
-        if (!Files.isRegularFile(properties.deploymentFile())) {
-            status.waiting("No deployment file at " + properties.deploymentFile() + "; start local-demo.sh first");
+        Path deploymentFile = resolveDeploymentFile();
+        if (!Files.isRegularFile(deploymentFile)) {
+            status.waiting("No deployment file at " + deploymentFile + "; start local-demo.sh first");
             return;
         }
-        AnvilDeployment deployment = objectMapper.readValue(properties.deploymentFile().toFile(), AnvilDeployment.class);
+        AnvilDeployment deployment = objectMapper.readValue(deploymentFile.toFile(), AnvilDeployment.class);
         if (deployment.chainId() != EXPECTED_CHAIN_ID) {
             throw new IllegalArgumentException("Deployment is not the local Anvil chain 31337");
         }
@@ -165,10 +167,33 @@ public class AnvilEventIndexer {
         }
     }
 
+    private Path resolveDeploymentFile() {
+        Path configured = properties.deploymentFile();
+        if (configured.isAbsolute()) {
+            return configured.normalize();
+        }
+        Path workingDirectory = Path.of("").toAbsolutePath();
+        Path direct = workingDirectory.resolve(configured).normalize();
+        if (Files.isRegularFile(direct)) {
+            return direct;
+        }
+        Path parent = workingDirectory.getParent();
+        if (parent != null) {
+            Path fromParent = parent.resolve(configured).normalize();
+            if (Files.isRegularFile(fromParent)) {
+                return fromParent;
+            }
+        }
+        return direct;
+    }
+
     private List<BlockHeader> readHeaders(AnvilJsonRpcClient rpc, long from, long to) {
         List<BlockHeader> headers = new ArrayList<>((int) (to - from + 1));
         for (long number = from; number <= to; number++) {
-            JsonNode block = rpc.call("eth_getBlockByNumber", arrayParams(quantity(number), "false"));
+            ArrayNode params = objectMapper.createArrayNode();
+            params.add(quantity(number));
+            params.add(false);
+            JsonNode block = rpc.call("eth_getBlockByNumber", params);
             headers.add(new BlockHeader(
                     number,
                     block.path("hash").asText().toLowerCase(),
@@ -237,10 +262,10 @@ public class AnvilEventIndexer {
             assets = dataWord(data, 0);
         } else if (signature.equals(PAUSED_TOPIC)) {
             type = "PAUSE";
-            actor = indexedAddress(topics, 1);
+            actor = dataAddress(data);
         } else if (signature.equals(UNPAUSED_TOPIC)) {
             type = "UNPAUSE";
-            actor = indexedAddress(topics, 1);
+            actor = dataAddress(data);
         } else {
             return null;
         }
@@ -277,6 +302,14 @@ public class AnvilEventIndexer {
             throw new IllegalStateException("Anvil log data is too short to decode");
         }
         return new BigInteger(hex.substring(start, end), 16);
+    }
+
+    private String dataAddress(String data) {
+        String hex = data.startsWith("0x") ? data.substring(2) : data;
+        if (hex.length() < 64) {
+            throw new IllegalStateException("Anvil log data is too short to decode an address");
+        }
+        return EventIndexService.normalizeAddress("0x" + hex.substring(24, 64), "event actor");
     }
 
     private ArrayNode arrayParams(String... values) {

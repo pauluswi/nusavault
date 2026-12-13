@@ -33,14 +33,15 @@ public class TransactionController {
         }
         List<IndexedChainEvent> all = events(chainId, vaultAddress);
         long offset = (long) page * size;
-        List<IndexedChainEvent> items = offset >= all.size()
+        List<IndexedChainEvent> events = offset >= all.size()
                 ? List.of()
                 : all.subList((int) offset, Math.min(all.size(), (int) offset + size));
+        List<IndexedEventResponse> items = events.stream().map(IndexedEventResponse::from).toList();
         return new TransactionPage(chainId, page, size, all.size(), items);
     }
 
     @GetMapping("/{transactionHash}")
-    public List<IndexedChainEvent> transaction(
+    public List<IndexedEventResponse> transaction(
             @PathVariable String transactionHash,
             @RequestParam(defaultValue = "31337") long chainId) {
         String hash = transactionHash.toLowerCase();
@@ -50,7 +51,7 @@ public class TransactionController {
         if (matches.isEmpty()) {
             throw new NoSuchElementException("Transaction was not found in the in-memory index");
         }
-        return matches;
+        return matches.stream().map(IndexedEventResponse::from).toList();
     }
 
     private List<IndexedChainEvent> events(long chainId, String vaultAddress) {
@@ -69,5 +70,33 @@ public class TransactionController {
     }
 
     public record TransactionPage(
-            long chainId, int page, int size, long totalItems, List<IndexedChainEvent> items) {}
+            long chainId, int page, int size, long totalItems, List<IndexedEventResponse> items) {}
+
+    public record IndexedEventResponse(
+            long chainId,
+            long blockNumber,
+            String blockHash,
+            String transactionHash,
+            int logIndex,
+            String vaultAddress,
+            String type,
+            String actor,
+            String assetAmount,
+            String shareAmount,
+            java.time.Instant timestamp) {
+        private static IndexedEventResponse from(IndexedChainEvent event) {
+            return new IndexedEventResponse(
+                    event.chainId(),
+                    event.blockNumber(),
+                    event.blockHash(),
+                    event.transactionHash(),
+                    event.logIndex(),
+                    event.vaultAddress(),
+                    event.type().name(),
+                    event.actor(),
+                    event.assetAmount().toString(),
+                    event.shareAmount().toString(),
+                    event.timestamp());
+        }
+    }
 }

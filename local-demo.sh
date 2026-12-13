@@ -116,6 +116,7 @@ if [ "$START_BACKEND" = "1" ]; then
   echo "Starting the in-memory backend and Anvil event indexer on port $BACKEND_PORT..."
   (cd "$ROOT" && NUSAVAULT_ANVIL_INDEXER_ENABLED=true \
     NUSAVAULT_API_PORT="$BACKEND_PORT" \
+    NUSAVAULT_DEPLOYMENT_FILE="$DEPLOYMENT_FILE" \
     NUSAVAULT_CORS_ORIGINS="$WEB_ORIGIN,http://localhost:$WEB_PORT" \
     "$MVN_BIN" --batch-mode --no-transfer-progress -f backend/pom.xml spring-boot:run) &
   BACKEND_PID=$!
