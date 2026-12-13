@@ -16,7 +16,21 @@ Check that it is running:
 curl http://127.0.0.1:8080/api/v1/health
 ```
 
-The response reports `persistence: in-memory` and `indexer: normalized-event-batches`. This first backend slice imitates an upstream chain indexer: submit normalized block/event batches to it. It does not yet read Anvil logs itself or connect to the dashboard.
+The response reports `persistence: in-memory`. By default the Anvil poller is disabled and the API accepts normalized block/event batches from a mock source.
+
+## Connect the API to local Anvil
+
+To start everything in one command, use `START_BACKEND=1 ./local-demo.sh`. To keep the dashboard/Anvil launcher and API in separate terminals, start `./local-demo.sh` first so it writes `contracts/deployments/anvil.json`, then start the backend in another terminal:
+
+```sh
+NUSAVAULT_ANVIL_INDEXER_ENABLED=true mvn -f backend/pom.xml spring-boot:run
+```
+
+The poller reads the deployment file, validates that the RPC is loopback and chain ID `31337`, then polls the deployed vault's logs. It decodes ERC-4626 deposits and withdrawals, strategy allocations and harvests, and pause/resume events. It advances a block checkpoint, overlaps the last 12 blocks on each pass to catch local reorganizations, and retries RPC failures with exponential backoff. Replayed logs are idempotent in the in-memory repository.
+
+Inspect the poller at `GET http://127.0.0.1:8080/api/v1/indexer/status`; it reports `WAITING_FOR_DEPLOYMENT`, `SYNCING`, `CONNECTED`, or `RETRYING`, along with the checkpoint and any latest error. The default poll interval is two seconds. Set `NUSAVAULT_ANVIL_POLL_INTERVAL_MS` to change it, `NUSAVAULT_DEPLOYMENT_FILE` to select another deployment file, and `NUSAVAULT_API_PORT` to change the API port. Stop the integrated launcher with `Ctrl+C` to stop the backend and Anvil together.
+
+This adapter uses Java's HTTP client and JSON-RPC directly, keeping local setup small. The deployment-file contract addresses and RPC URL are the source of configuration; the poller never accepts a remote RPC host.
 
 ## API surface
 
@@ -32,6 +46,7 @@ The response reports `persistence: in-memory` and `indexer: normalized-event-bat
 | `GET` | `/api/v1/audit/{transactionHash}` | Calculated fingerprint for indexed event data. Pass `?fingerprint={hex}` to compare a supplied fingerprint. |
 | `POST` | `/api/v1/indexer/batches` | Ingest normalized blocks and events. |
 | `GET` | `/api/v1/indexer/checkpoints/{chainId}` | Current highest indexed block and hash. |
+| `GET` | `/api/v1/indexer/status` | Local Anvil poller health, progress, and retry state. |
 
 Raw asset and share amounts are decimal strings in base units (six decimals for MockUSDC, nine for NusaVault shares). This avoids JSON number precision loss.
 
@@ -74,7 +89,7 @@ Each batch must contain consecutive ascending blocks. A changed block hash at an
 ## Current limits
 
 - The repository and checkpoint are in process memory and reset when the service restarts.
-- The batch endpoint is a mock event-source boundary; no Web3j client or automatic polling/retry worker is implemented yet. Clients can safely retry the same batch.
+- The normalized batch endpoint remains available as a mock source. The Anvil poller only recognizes the local NusaVault event set; it is not a general Web3j or remote-chain indexer.
 - There is no PostgreSQL adapter, authentication, or production deployment configuration. The service binds to loopback for local development.
 - Audit fingerprints are computed over normalized indexed event fields. They do not prove that an event exists on-chain; the transaction hash and contract log remain the verification references.
 

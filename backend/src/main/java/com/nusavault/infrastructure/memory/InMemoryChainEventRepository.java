@@ -109,6 +109,20 @@ public class InMemoryChainEventRepository implements ChainEventRepository {
     }
 
     @Override
+    public synchronized int rollbackFromBlock(long chainId, long blockNumber) {
+        NavigableMap<Long, IndexedBlock> blocks = chains.get(chainId);
+        if (blocks == null || blockNumber < 0) {
+            return 0;
+        }
+        int removed = blocks.tailMap(blockNumber, true).size();
+        blocks.tailMap(blockNumber, true).clear();
+        if (blocks.isEmpty()) {
+            chains.remove(chainId);
+        }
+        return removed;
+    }
+
+    @Override
     public synchronized Optional<IndexCheckpoint> checkpoint(long chainId) {
         NavigableMap<Long, IndexedBlock> blocks = chains.get(chainId);
         return blocks == null || blocks.isEmpty()

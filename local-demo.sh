@@ -4,11 +4,14 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ANVIL_PORT="${ANVIL_PORT:-8545}"
 WEB_PORT="${PORT:-4173}"
+BACKEND_PORT="${NUSAVAULT_API_PORT:-8080}"
 RPC_URL="http://127.0.0.1:${ANVIL_PORT}"
 WEB_ORIGIN="http://127.0.0.1:${WEB_PORT}"
 DEPLOYMENT_FILE="$ROOT/contracts/deployments/anvil.json"
 FORGE_BIN="${FORGE_BIN:-forge}"
 ANVIL_BIN="${ANVIL_BIN:-anvil}"
+MVN_BIN="${MVN_BIN:-mvn}"
+START_BACKEND="${START_BACKEND:-0}"
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "Python 3 is required to serve the demo." >&2
@@ -35,8 +38,32 @@ if [ ! -d "$ROOT/contracts/lib/openzeppelin-contracts/contracts" ]; then
   exit 1
 fi
 
+if [ "$START_BACKEND" = "1" ]; then
+  if ! command -v "$MVN_BIN" >/dev/null 2>&1; then
+    for candidate in "$HOME"/.m2/wrapper/dists/apache-maven-*-bin/*/apache-maven-*/bin/mvn; do
+      if [ -x "$candidate" ]; then
+        MVN_BIN="$candidate"
+        break
+      fi
+    done
+  fi
+  if ! command -v "$MVN_BIN" >/dev/null 2>&1 && [ ! -x "$MVN_BIN" ]; then
+    echo "Maven not found. Install Maven, add it to PATH, or set MVN_BIN." >&2
+    exit 1
+  fi
+  if ! command -v java >/dev/null 2>&1; then
+    echo "Java 21 or newer is required to start the backend." >&2
+    exit 1
+  fi
+fi
+
 ANVIL_PID=""
+BACKEND_PID=""
 cleanup() {
+  if [ -n "$BACKEND_PID" ]; then
+    kill "$BACKEND_PID" 2>/dev/null || true
+    wait "$BACKEND_PID" 2>/dev/null || true
+  fi
   if [ -n "$ANVIL_PID" ]; then
     kill "$ANVIL_PID" 2>/dev/null || true
     wait "$ANVIL_PID" 2>/dev/null || true
@@ -84,6 +111,39 @@ echo "Deploying NusaVault to local Anvil (chain 31337)..."
 (cd "$ROOT/contracts" && ANVIL_ACCOUNT="$ANVIL_ACCOUNT" ANVIL_RPC_URL="$RPC_URL" \
   "$FORGE_BIN" script script/DeployAnvil.s.sol:DeployAnvil --rpc-url "$RPC_URL" \
   --unlocked --sender "$ANVIL_ACCOUNT" --broadcast)
+
+if [ "$START_BACKEND" = "1" ]; then
+  echo "Starting the in-memory backend and Anvil event indexer on port $BACKEND_PORT..."
+  (cd "$ROOT" && NUSAVAULT_ANVIL_INDEXER_ENABLED=true \
+    NUSAVAULT_API_PORT="$BACKEND_PORT" \
+    NUSAVAULT_CORS_ORIGINS="$WEB_ORIGIN,http://localhost:$WEB_PORT" \
+    "$MVN_BIN" --batch-mode --no-transfer-progress -f backend/pom.xml spring-boot:run) &
+  BACKEND_PID=$!
+  attempt=0
+  while [ "$attempt" -lt 80 ]; do
+    if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+      echo "Backend stopped before its API became ready." >&2
+      exit 1
+    fi
+    if python3 -c '
+import json, sys, urllib.request
+try:
+    result = json.load(urllib.request.urlopen(sys.argv[1], timeout=1))
+    sys.exit(0 if result.get("state") in {"WAITING_FOR_DEPLOYMENT", "SYNCING", "CONNECTED", "RETRYING"} else 1)
+except Exception:
+    sys.exit(1)
+' "http://127.0.0.1:$BACKEND_PORT/api/v1/indexer/status" 2>/dev/null; then
+      break
+    fi
+    attempt=$((attempt + 1))
+    sleep 0.25
+  done
+  if [ "$attempt" -ge 80 ]; then
+    echo "Backend API did not become ready at http://127.0.0.1:$BACKEND_PORT" >&2
+    exit 1
+  fi
+  echo "Backend event indexer: http://127.0.0.1:$BACKEND_PORT/api/v1/indexer/status"
+fi
 
 echo "NusaVault local contracts: $ROOT/contracts/deployments/anvil.json"
 echo "Dashboard connected to Anvil: $WEB_ORIGIN"

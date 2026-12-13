@@ -8,5 +8,14 @@ spring:
 
 nusavault:
   persistence: in-memory
+  indexer:
+    anvil:
+      enabled: ${NUSAVAULT_ANVIL_INDEXER_ENABLED:false}
+      deployment-file: ${NUSAVAULT_DEPLOYMENT_FILE:contracts/deployments/anvil.json}
+      poll-interval-ms: ${NUSAVAULT_ANVIL_POLL_INTERVAL_MS:2000}
+      max-blocks-per-batch: 500
+      reorg-lookback-blocks: 12
+      retry-base-delay-ms: 1000
+      retry-max-delay-ms: 30000
   cors:
     allowed-origins: ${NUSAVAULT_CORS_ORIGINS:http://localhost:4173,http://127.0.0.1:4173,http://127.0.0.1:4174}
