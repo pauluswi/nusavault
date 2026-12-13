@@ -1,9 +1,25 @@
 {
-  "name": "nusavault-frontend-workspace",
+  "name": "nusavault-dashboard",
   "private": true,
-  "version": "0.1.0",
-  "description": "Workspace scaffold for the NusaVault frontend",
+  "version": "0.2.0",
+  "type": "module",
   "scripts": {
-    "check": "node --check ../app.js && node --check check-demo.mjs"
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc -b && vite build",
+    "check": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit && node --check ../app.js && node --check check-demo.mjs"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.90.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "viem": "^2.38.0",
+    "wagmi": "^2.19.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.1.0"
   }
 }

@@ -15,3 +15,4 @@ backend/target/
 # JavaScript package/build output
 frontend/node_modules/
 frontend/dist/
+frontend/public/contracts/deployments/anvil.json

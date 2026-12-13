@@ -11,7 +11,9 @@ DEPLOYMENT_FILE="$ROOT/contracts/deployments/anvil.json"
 FORGE_BIN="${FORGE_BIN:-forge}"
 ANVIL_BIN="${ANVIL_BIN:-anvil}"
 MVN_BIN="${MVN_BIN:-mvn}"
+NPM_BIN="${NPM_BIN:-npm}"
 START_BACKEND="${START_BACKEND:-0}"
+FRONTEND_DEPLOYMENT_FILE="$ROOT/frontend/public/contracts/deployments/anvil.json"
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "Python 3 is required to serve the demo." >&2
@@ -38,6 +40,15 @@ if [ ! -d "$ROOT/contracts/lib/openzeppelin-contracts/contracts" ]; then
   exit 1
 fi
 
+if ! command -v "$NPM_BIN" >/dev/null 2>&1; then
+  echo "npm is required for the React local dashboard. Install Node.js 20.19+ and npm." >&2
+  exit 1
+fi
+if [ ! -x "$ROOT/frontend/node_modules/.bin/vite" ]; then
+  echo "React frontend dependencies are not installed. Run: npm --prefix frontend install" >&2
+  exit 1
+fi
+
 if [ "$START_BACKEND" = "1" ]; then
   if ! command -v "$MVN_BIN" >/dev/null 2>&1; then
     for candidate in "$HOME"/.m2/wrapper/dists/apache-maven-*-bin/*/apache-maven-*/bin/mvn; do
@@ -59,7 +70,12 @@ fi
 
 ANVIL_PID=""
 BACKEND_PID=""
+WEB_PID=""
 cleanup() {
+  if [ -n "$WEB_PID" ]; then
+    kill "$WEB_PID" 2>/dev/null || true
+    wait "$WEB_PID" 2>/dev/null || true
+  fi
   if [ -n "$BACKEND_PID" ]; then
     kill "$BACKEND_PID" 2>/dev/null || true
     wait "$BACKEND_PID" 2>/dev/null || true
@@ -69,6 +85,7 @@ cleanup() {
     wait "$ANVIL_PID" 2>/dev/null || true
   fi
   rm -f "$DEPLOYMENT_FILE"
+  rm -f "$FRONTEND_DEPLOYMENT_FILE"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -113,6 +130,9 @@ echo "Deploying NusaVault to local Anvil (chain 31337)..."
   "$FORGE_BIN" script script/DeployAnvil.s.sol:DeployAnvil --rpc-url "$RPC_URL" \
   --unlocked --sender "$ANVIL_ACCOUNT" --broadcast)
 
+mkdir -p "$(dirname "$FRONTEND_DEPLOYMENT_FILE")"
+cp "$DEPLOYMENT_FILE" "$FRONTEND_DEPLOYMENT_FILE"
+
 if [ "$START_BACKEND" = "1" ]; then
   echo "Starting the in-memory backend and Anvil event indexer on port $BACKEND_PORT..."
   (cd "$ROOT" && NUSAVAULT_ANVIL_INDEXER_ENABLED=true \
@@ -151,4 +171,29 @@ echo "NusaVault local contracts: $ROOT/contracts/deployments/anvil.json"
 echo "Dashboard connected to Anvil: $WEB_ORIGIN"
 echo "Press Ctrl+C to stop the dashboard and local chain."
 cd "$ROOT"
-python3 -m http.server "$WEB_PORT" --bind 127.0.0.1
+("$NPM_BIN" --prefix "$ROOT/frontend" run dev -- --port "$WEB_PORT" --strictPort) &
+WEB_PID=$!
+attempt=0
+while [ "$attempt" -lt 40 ]; do
+  if ! kill -0 "$WEB_PID" 2>/dev/null; then
+    echo "React dashboard stopped before its web server became ready." >&2
+    exit 1
+  fi
+  if python3 -c '
+import sys, urllib.request
+try:
+    response = urllib.request.urlopen(sys.argv[1], timeout=1)
+    sys.exit(0 if response.status == 200 else 1)
+except Exception:
+    sys.exit(1)
+' "$WEB_ORIGIN" 2>/dev/null; then
+    break
+  fi
+  attempt=$((attempt + 1))
+  sleep 0.25
+done
+if [ "$attempt" -ge 40 ]; then
+  echo "React dashboard did not become ready at $WEB_ORIGIN" >&2
+  exit 1
+fi
+wait "$WEB_PID"

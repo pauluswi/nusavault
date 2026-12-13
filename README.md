@@ -20,19 +20,21 @@ In preview mode, wallet, token, chain, strategy, transaction indexer, and audit 
 
 ### `local-demo.sh`: dashboard connected to Solidity contracts
 
-Use `local-demo.sh` when you want to exercise the Solidity vault on a local Anvil chain. It starts Anvil, deploys the contracts, and serves the same dashboard in one command. You do not need to start `demo.sh` separately. Foundry and the pinned OpenZeppelin dependency are required; install the dependency once:
+Use `local-demo.sh` when you want to exercise the Solidity vault on a local Anvil chain. It starts Anvil, deploys the contracts, and serves the React dashboard in one command. Install Node.js 20.19+ dependencies once, then install Foundry's pinned OpenZeppelin dependency:
 
 ```sh
+npm --prefix frontend ci
 (cd contracts && forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2)
 ./local-demo.sh
 ```
 
-Open the URL printed by the launcher (usually <http://127.0.0.1:4173>). Connect using Anvil's unlocked development account; no private key or browser wallet is needed. Stop with `Ctrl+C`; Anvil and the generated address file are removed. If port 4173 is occupied, set `PORT` (the matching loopback CORS origin is configured automatically).
+Open the URL printed by the launcher (usually <http://127.0.0.1:4173>). Choose **Connect local account** for Anvil's unlocked development account, or **Connect browser wallet** to sign contract actions through an injected wallet configured for Anvil. Stop with `Ctrl+C`; Anvil and the generated address file are removed. If port 4173 is occupied, set `PORT` (the matching loopback CORS origin is configured automatically).
 
 To also start the Spring Boot API and have it index the local vault events, use `START_BACKEND=1 ./local-demo.sh`. This optional mode requires Java 21+ and Maven; the default launcher remains Anvil plus the dashboard. The API is at <http://127.0.0.1:8080>, and its `/api/v1/indexer/status` endpoint shows indexing progress. In this mode, the dashboard activity feed reads decoded vault events from `/api/v1/transactions` and shows the indexer's state and latest indexed block. Without the API, it falls back to the browser's recent local receipts. The backend uses in-memory storage and shuts down with the launcher. No Docker or PostgreSQL is used.
 
 ### Troubleshooting `local-demo.sh`
 
+- **“npm not found” or Vite is missing:** Install Node.js 20.19+ and run `npm --prefix frontend ci` from the repository root.
 - **“Forge not found” or “Anvil not found”:** Install Foundry and ensure `forge` and `anvil` are on `PATH`. The launcher also checks `~/.foundry/bin`; if your binaries are elsewhere, set `FORGE_BIN` and/or `ANVIL_BIN` to their executable paths.
 - **OpenZeppelin dependency is missing:** From the repository root, run `(cd contracts && forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2)`, then start the launcher again.
 - **Anvil does not become ready / RPC connection fails:** The default RPC port is `8545`. If another process is using it, choose another port with `ANVIL_PORT=8546 ./local-demo.sh`. The launcher starts a fresh local chain; stop any conflicting local Anvil instance if you want to use the default port.
@@ -98,14 +100,14 @@ The target system is a hybrid application: users transact with an ERC-4626 vault
 
 | Documented system | Showcase implementation |
 | --- | --- |
-| React dashboard | `index.html`, `styles.css`, and `app.js` render the dashboard and handle user actions. |
-| Wallet | Preview mode uses a fixed mock account. Local mode selects Anvil's unlocked first dev account through loopback JSON-RPC; no browser extension or private key is used. |
+| React dashboard | `frontend/src/features/dashboard/DashboardPage.tsx` renders the dashboard; Vite serves the React app for local contract use. `demo.sh` keeps the separate no-build static preview. |
+| Wallet | The static preview uses a fixed mock account. React local mode supports Anvil's unlocked dev account and Wagmi's injected browser wallet for signed transactions. |
 | Ethereum Sepolia / local Anvil | Local mode runs Anvil on chain ID `31,337`. There is no Sepolia connection. Preview mode displays the same ID but stays in memory. |
 | Mock USDC ERC-20 | `contracts/src/MockUSDC.sol` is a six-decimal test token in local mode. Preview mode keeps a separate in-memory faucet and balance. |
 | NusaVault ERC-4626 contract | `contracts/src/NusaVault.sol` backs local-mode reads, deposits, and withdrawals. Preview mode uses separate JavaScript accounting. |
 | Strategy adapter | `contracts/src/SimulatedStrategy.sol` holds MockUSDC and mints test tokens on authorized harvests. Preview mode simulates those values in memory. |
 | Vault governance | `contracts/src/VaultGovernance.sol` role-gates local allocation, harvest, pause, and resume actions. Preview mode uses a local boolean flag. |
-| Spring Boot API and blockchain integration | `backend/` exposes a local REST API and can poll the deployed local vault through loopback JSON-RPC when enabled. It currently uses Java's HTTP client rather than Web3j, and the dashboard is not connected to this API yet. |
+| Spring Boot API and blockchain integration | `backend/` exposes a local REST API and can poll the deployed local vault through loopback JSON-RPC when enabled. It currently uses Java's HTTP client rather than Web3j. |
 | Event indexer and PostgreSQL | The optional local Anvil poller updates a retry-safe, reorg-aware in-memory projection, which the dashboard reads for its activity feed. No PostgreSQL adapter or remote-chain polling is included yet. |
 | Audit service | The backend can fingerprint normalized indexed event records; the dashboard separately fingerprints its visible activity fields. Neither fingerprint proves chain inclusion; transaction hashes and contract logs remain the chain references. |
 
@@ -120,9 +122,9 @@ nusavault/
 ├── README.md                # Quick run instructions, demo walkthrough, and architecture notes
 ├── demo.sh                  # Starts the local Python static file server
 ├── local-demo.sh            # Starts Anvil and UI; optionally starts the backend indexer
-├── index.html               # Dashboard markup and controls
-├── styles.css               # Layout, visual styling, and responsive behavior
-├── app.js                   # Preview simulation and local Anvil JSON-RPC interactions
+├── index.html               # No-build mock preview page
+├── styles.css               # No-build preview styling
+├── app.js                   # No-build preview simulation and local reads
 ├── nusavault.iml         # IntelliJ IDEA module metadata
 ├── contracts/            # Foundry vault, mock token, strategy, governance, deployment, and tests
 │   ├── script/DeployAnvil.s.sol # Deploys the local stack and writes its addresses
@@ -133,13 +135,15 @@ nusavault/
 │   └── src/main/
 │       ├── java/com/nusavault/ # API, event projection, domain, memory store, and Anvil JSON-RPC poller
 │       └── resources/application.yml # Loopback server and local CORS configuration
-├── frontend/                # Frontend workspace checks; root static demo remains active
+├── frontend/                # React + TypeScript + Wagmi/Viem dashboard
+│   ├── package.json         # Vite scripts and frontend dependencies
+│   └── src/                 # Dashboard, wallet config, contract and indexer services
 └── docs/
     ├── REQUIREMENT.md    # Product scope, functional requirements, and acceptance criteria
     └── arc42.md          # Target architecture, components, runtime views, and decisions
 ```
 
-The showcase has no frontend build step: `index.html` loads `styles.css` and `app.js` directly. The `docs/` files describe the broader target system; the local Anvil mode supplies the contract layer. The backend now contains an initial API and in-memory projection, while the frontend workspace remains a check scaffold; neither is the full documented application yet.
+`demo.sh` preserves the no-build `index.html` mock preview. `local-demo.sh` serves the React/TypeScript dashboard through Vite. The React workspace connects Wagmi and Viem to injected wallets and local Anvil contracts, while its optional activity feed reads the backend API. The `docs/` files describe the broader target system; Sepolia deployment and PostgreSQL persistence remain future work.
 
 ### CI checks
 
@@ -149,6 +153,7 @@ GitHub Actions runs independent, Docker-free checks for the browser demo, fronte
 node --check app.js
 sh -n demo.sh local-demo.sh
 npm --prefix frontend run check
+npm --prefix frontend run build
 (cd contracts && forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2)
 (cd contracts && forge fmt --check && forge build && forge test)
 mvn --batch-mode --no-transfer-progress -f backend/pom.xml verify
@@ -168,8 +173,8 @@ The backend Maven check compiles the Spring Boot API; the optional local poller 
 
 ### Current demo limitations
 
-- Local Anvil uses an unlocked development account and accepts transactions without wallet confirmation. There is no wallet extension, externally signed transaction, Sepolia connection, or remote RPC provider. MockUSDC is a test token, not a real stablecoin.
-- No React application, Web3j client, PostgreSQL persistence, or remote-chain polling. The optional Spring Boot Anvil poller reads only the local vault deployment; its in-memory projection resets on restart.
+- Local Anvil's unlocked-account option accepts transactions without wallet confirmation; the optional injected-wallet path requests user signatures. There is no Sepolia connection or remote RPC provider. MockUSDC is a test token, not a real stablecoin.
+- No Web3j client, PostgreSQL persistence, or remote-chain polling. The React app supports the local Anvil deployment; a configured Sepolia deployment and production wallet/network handling remain future work. The optional Spring Boot Anvil poller reads only the local vault deployment; its in-memory projection resets on restart.
 - Without the optional backend, dashboard activity is a browser-session receipt list. The backend-connected feed shows indexed events and checkpoint status, but does not yet paginate beyond the latest 50 events or show pending transactions. The backend projection handles duplicate batches and block reorganization in memory; it resets when the process stops.
 - Preview-mode accounting remains a separate simplified simulation. Solidity mode reads actual local contract balances and receipts; neither mode produces real returns.
 - Local governance controls work only from the deployer account granted operator roles at deployment. The audit fingerprint does not verify an on-chain transaction.
@@ -185,7 +190,7 @@ The steps below move from the current browser prototype toward the target system
 2. **Local contract layer (implemented):** MockUSDC, the ERC-4626 vault, simulated strategy, role-based governance, and Foundry unit/fuzz/invariant coverage are in `contracts/`.
 3. **Local Anvil workflow (implemented):** `DeployAnvil.s.sol` deploys the contracts, writes UI configuration, and `local-demo.sh` connects the dashboard to the local JSON-RPC node. Local account signing uses Anvil's unlocked dev account; no external keys or Docker are needed.
 4. **Build the backend projection (implemented):** the Java 21 Spring Boot API exposes health, vault projection, transaction, audit fingerprint, and indexer endpoints. Its default in-memory adapter supports idempotent event batches, checkpoints, retries, and block reorganization rollback. The opt-in local poller reads vault logs from Anvil over loopback JSON-RPC, and the dashboard consumes its indexed activity feed. Next add an optional PostgreSQL adapter for a durable profile.
-5. **Evolve the frontend:** the static dashboard already reads local contracts and the optional indexed event feed. Move it toward the documented React application, connect through Wagmi/Viem, and use user-approved wallet transactions. Keep a mock mode available for zero-setup previews.
+5. **Evolve the frontend (implemented):** the React + TypeScript dashboard uses Wagmi/Viem for injected wallet connections and local Anvil contract reads/writes, and it consumes the optional indexed event feed. `demo.sh` preserves the zero-setup mock preview. Next configure a Sepolia deployment and production wallet/network handling.
 6. **Complete audit and operational views:** expose indexed transaction history, vault and user metrics, audit fingerprint verification, and health/indexer status through the backend API and dashboard.
 7. **Harden before any public testnet release:** run contract static analysis and security review, verify deployment configuration and role separation, exercise backend recovery paths, and document residual risks. Only then add an explicitly configured Sepolia deployment using externally supplied RPC credentials and test funds.
 
