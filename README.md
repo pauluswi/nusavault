@@ -29,6 +29,17 @@ Use `local-demo.sh` when you want to exercise the Solidity vault on a local Anvi
 
 Open the URL printed by the launcher (usually <http://127.0.0.1:4173>). Connect using Anvil's unlocked development account; no private key or browser wallet is needed. Stop with `Ctrl+C`; Anvil and the generated address file are removed. If port 4173 is occupied, set `PORT` (the matching loopback CORS origin is configured automatically).
 
+### Troubleshooting `local-demo.sh`
+
+- **“Forge not found” or “Anvil not found”:** Install Foundry and ensure `forge` and `anvil` are on `PATH`. The launcher also checks `~/.foundry/bin`; if your binaries are elsewhere, set `FORGE_BIN` and/or `ANVIL_BIN` to their executable paths.
+- **OpenZeppelin dependency is missing:** From the repository root, run `(cd contracts && forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2)`, then start the launcher again.
+- **Anvil does not become ready / RPC connection fails:** The default RPC port is `8545`. If another process is using it, choose another port with `ANVIL_PORT=8546 ./local-demo.sh`. The launcher starts a fresh local chain; stop any conflicting local Anvil instance if you want to use the default port.
+- **Dashboard port is already in use:** Choose a different web port, for example `PORT=4174 ./local-demo.sh`. Open the exact `127.0.0.1` URL printed by the launcher so the browser origin matches Anvil's local CORS setting.
+- **Dashboard stays in demo mode or “Connect local account” is unavailable:** Confirm the launcher completed deployment and that `contracts/deployments/anvil.json` exists while it is running. Refresh the page at the printed URL. If you opened the page via another hostname or port, use the launcher's URL instead; the app only accepts the configured local Anvil endpoint.
+- **A transaction fails or times out:** Make sure the launcher is still running and the dashboard is connected to the deployer's local account. Governance actions such as allocation, harvest, pause, and resume require that account. Restarting the launcher resets Anvil and redeploys a clean stack.
+
+To use non-default ports together, set both variables, for example `ANVIL_PORT=8546 PORT=4174 ./local-demo.sh`.
+
 ## Demo features and walkthrough
 
 The browser defaults to an empty in-memory preview. If the local launcher has deployed contracts, **Connect local account** switches to Anvil-backed mode. Browser activity history still resets on refresh; vault balances remain on Anvil until the node is stopped.
