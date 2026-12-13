@@ -2,6 +2,12 @@
 
 NusaVault is a portfolio demo of an enterprise-style tokenized yield vault. The product concept follows the project requirements in [`docs/REQUIREMENT.md`](docs/REQUIREMENT.md) and architecture notes in [`docs/arc42.md`](docs/arc42.md).
 
+[![CI](https://github.com/pauluswi/nusavault/actions/workflows/ci.yml/badge.svg)](https://github.com/pauluswi/nusavault/actions/workflows/ci.yml)
+![React](https://img.shields.io/badge/React-19.2-61DAFB?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
+![Solidity](https://img.shields.io/badge/Solidity-0.8.24-363636?logo=solidity&logoColor=white)
+![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
+
 ## Quick run
 
 Choose **one** launcher. You do not need to run both.
@@ -104,9 +110,42 @@ The exact transaction hashes vary on each fresh deployment. The balances above a
 
 Amounts are shown in USD for the mock USDC asset. Simulated yield is illustrative and is not a promise of return.
 
-## Architecture and mock mapping
+## Architecture
 
-The target system is a hybrid application: users transact with an ERC-4626 vault through a wallet, while a Spring Boot backend indexes blockchain events into PostgreSQL for dashboards and audit queries. The full design is documented in [`docs/arc42.md`](docs/arc42.md). This showcase has two modes: a static in-memory preview and a local Anvil-backed contract walkthrough.
+The diagram below shows the architecture that runs in this repository. The optional backend and its event projection use in-memory storage. Docker, PostgreSQL, and a public testnet are part of the documented future system, not required for this demo.
+
+```mermaid
+flowchart LR
+    User["User"] --> Browser
+
+    subgraph Browser["Browser"]
+        React["React + TypeScript dashboard<br/>Vite"]
+        Static["No-build mock preview<br/>demo.sh"]
+        Mock["In-memory mock state"]
+    end
+
+    React -->|Mock preview| Mock
+    Static --> Mock
+    React -->|Viem reads and writes<br/>Wagmi wallet signing is optional| Anvil
+
+    subgraph LocalServices["Optional local services"]
+        API["Spring Boot API"]
+        Projection["In-memory event projection"]
+        API --> Projection
+    end
+
+    Anvil["Anvil · chain 31337"] --> Contracts["MockUSDC · ERC-4626 vault<br/>governance · simulated strategy"]
+    API -->|Loopback JSON-RPC log polling| Anvil
+    React -->|Poll indexer status and events| API
+```
+
+In the quick preview, dashboard actions update browser memory and do not create blockchain transactions. In the React local flow, the dashboard reads and writes the deployed Solidity contracts on Anvil; it can use Anvil's unlocked development account or an injected wallet through Wagmi. Anvil is the source of truth for token and vault balances.
+
+When started with `START_BACKEND=1`, the Spring Boot poller reads Anvil logs over loopback JSON-RPC and records decoded events in its in-memory projection. The dashboard reads that projection through the transaction and indexer-status API endpoints. It shows a confirmed transaction receipt while the indexer catches up, then replaces it with the indexed event. Stopping the launcher clears Anvil, API, and browser-session state.
+
+### Component and mock mapping
+
+The documented production target is a hybrid system where users transact with an ERC-4626 vault through a wallet, and a Spring Boot backend indexes blockchain events into PostgreSQL for dashboard and audit queries. The full target architecture is documented in [`docs/arc42.md`](docs/arc42.md). The table maps those documented components to this local showcase.
 
 | Documented system | Showcase implementation |
 | --- | --- |
