@@ -69,6 +69,13 @@
       `conic-gradient(#25936f 0% ${allocation}%,#edf2ee ${allocation}% 100%)`;
     $('networkLabel').textContent = local ? 'ANVIL · 31337' :
       (state.localDeployment ? 'ANVIL READY' : 'LOCAL SIMULATION');
+    $('chainBanner').classList.toggle('chain-banner-live', Boolean(state.localDeployment));
+    $('chainBannerTitle').textContent = state.localDeployment
+      ? `LOCAL ANVIL ${local ? 'CONNECTED' : 'AVAILABLE'}`
+      : 'MOCK PREVIEW';
+    $('chainBannerDetail').textContent = state.localDeployment
+      ? `Chain ID ${state.localDeployment.chainId} · Local development network`
+      : 'No blockchain connected · preview data is simulated';
     $('modePill').innerHTML = `<i></i> ${local ? 'LOCAL ANVIL' : state.localDeployment ? 'ANVIL READY' : 'DEMO MODE'}`;
     $('modeDetail').innerHTML = `<i></i> ${local ? 'CONTRACTS CONNECTED' : 'LIVE SIMULATION'}`;
     $('noticeTitle').textContent = local ? 'Local Anvil contracts connected' :
