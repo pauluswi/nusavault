@@ -113,7 +113,10 @@
     $('indexStatus').innerHTML = `<i></i> ${local ? 'ANVIL RECEIPTS' : 'INDEXER SYNCED'}`;
     $('activitySource').textContent = local ? '· Local receipts (session only)' : '· Mock event indexer';
     $('activityHealth').innerHTML = `<i></i> ${local ? 'Local chain connected' : 'All events indexed'}`;
-    $('chainFooter').innerHTML = `<i></i> ${local ? 'Anvil chain' : 'Mock chain'} · 31,337`;
+    const displayedChain = state.localDeployment
+      ? `Anvil chain · ${Number(state.localDeployment.chainId).toLocaleString('en-US')}`
+      : `Mock chain · ${MOCK_CHAIN_ID.toLocaleString('en-US')}`;
+    $('chainFooter').innerHTML = `<i></i> ${displayedChain}`;
     $('txCount').textContent = state.txs.length;
     $('transactions').innerHTML = state.txs.length
       ? state.txs.map((tx) => `<tr><td><div class="tx-type"><span class="tx-icon ${tx.type === 'Withdraw' ? 'withdraw' : ''} ${tx.type === 'Harvest' ? 'harvest' : ''} ${tx.type === 'Allocate' ? 'allocate' : ''}">${tx.type === 'Deposit' ? '↓' : tx.type === 'Harvest' ? '✳' : tx.type === 'Allocate' ? '⇢' : '↑'}</span>${tx.type}</div></td><td>${fmt(tx.amount)} USDC</td><td>${fmt(tx.shares)} nUSDC</td><td><a class="tx-hash" href="#audit" data-audit="${tx.hash}">${short(tx.hash)}</a></td><td>${tx.time}</td><td><span class="tx-status">✓ Confirmed</span></td></tr>`).join('')
