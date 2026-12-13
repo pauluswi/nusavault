@@ -8,7 +8,7 @@ import {
 } from '../../services/contracts';
 import '../../styles.css';
 
-type Tx = { type: string; amount: number; shares: number; hash: string; time: string };
+type Tx = { type: string; amount: number; shares: number; hash: string; time: string; indexed?: boolean };
 type Mode = 'mock' | 'local' | 'wallet';
 type VaultState = { wallet: number; walletRaw: bigint; shares: number; sharesRaw: bigint; totalShares: number; assets: number; strategy: number; yield: number; paused: boolean };
 const MOCK_ACCOUNT = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
@@ -120,7 +120,11 @@ export function DashboardPage() {
   }, [mode, walletAddress, walletConnected, walletChainId, deployment, refreshLocal]);
 
   const indexedOnline = Boolean(deployment && indexer && ['CONNECTED', 'SYNCING', 'RETRYING'].includes(indexer.state));
-  const transactions = indexedOnline ? indexedEvents.map((event) => toTransaction(event)) : mockTransactions;
+  const apiTransactions = indexedEvents.map((event) => toTransaction(event));
+  const indexedHashes = new Set(apiTransactions.map((transaction) => transaction.hash));
+  const transactions = indexedOnline
+    ? [...mockTransactions.filter((transaction) => !indexedHashes.has(transaction.hash)), ...apiTransactions]
+    : mockTransactions;
 
   async function connectDashboard() {
     if (mode === 'mock' && account) {
@@ -203,6 +207,10 @@ export function DashboardPage() {
     return hash;
   }
 
+  function pushLocalReceipt(type: string, txAmount: number, txShares: number, hash: `0x${string}`) {
+    setMockTransactions((items) => [{ type, amount: txAmount, shares: txShares, hash, time: 'Just now' }, ...items].slice(0, 7));
+  }
+
   async function doFaucet() {
     if (local && deployment && account) {
       try {
@@ -236,13 +244,13 @@ export function DashboardPage() {
           const before = vault.sharesRaw;
           const hash = await localWrite('vault', 'deposit', [units, account]);
           const next = await refreshLocal(deployment, account);
-          setMockTransactions((items) => [{ type, amount: value, shares: human(next.sharesRaw - before, 9), hash, time: 'Just now' }, ...items].slice(0, 7));
+          pushLocalReceipt(type, value, human(next.sharesRaw - before, 9), hash);
         } else {
           if (value > position) throw new Error('Amount exceeds your available vault position');
           const before = vault.sharesRaw;
           const hash = await localWrite('vault', 'withdraw', [units, account, account]);
           const next = await refreshLocal(deployment, account);
-          setMockTransactions((items) => [{ type, amount: value, shares: human(before - next.sharesRaw, 9), hash, time: 'Just now' }, ...items].slice(0, 7));
+          pushLocalReceipt(type, value, human(before - next.sharesRaw, 9), hash);
         }
         setAmount(''); notify(`${type} confirmed on local Anvil`); void refreshActivity();
       } catch (error) { notify(`${type} failed: ${messageOf(error)}`); } finally { setBusy(false); }
@@ -267,7 +275,7 @@ export function DashboardPage() {
   async function doAllocate() {
     if (idle <= 0) { notify('No idle vault assets to allocate'); return; }
     if (local && deployment && account) {
-      try { setBusy(true); await localWrite('governance', 'allocate', [BigInt(Math.floor(idle * 0.72 * 1_000_000))]); await refreshLocal(deployment, account); void refreshActivity(); notify('Assets allocated to the local strategy'); }
+      try { setBusy(true); const amount = Math.floor(idle * 0.72 * 1_000_000) / 1_000_000; const hash = await localWrite('governance', 'allocate', [parseUnits(amount.toFixed(6), 6)]); await refreshLocal(deployment, account); pushLocalReceipt('Allocate', amount, 0, hash); void refreshActivity(); notify('Assets allocated to the local strategy'); }
       catch (error) { notify(`Allocation failed: ${messageOf(error)}`); } finally { setBusy(false); }
     } else {
       const moved = idle * 0.72; setVault((current) => ({ ...current, strategy: current.strategy + moved })); pushMock('Allocate', moved); notify(`Allocated $${fmt(moved)} in the simulated strategy`);
@@ -278,7 +286,7 @@ export function DashboardPage() {
     if (total <= 0) { notify('Deposit mock USDC before simulating a harvest'); return; }
     const harvested = Math.max(0.000001, Math.floor(vault.assets * 0.0042 * 1_000_000) / 1_000_000);
     if (local && deployment && account) {
-      try { setBusy(true); await localWrite('governance', 'harvest', [parseUnits(harvested.toFixed(6), 6)]); setVault((current) => ({ ...current, yield: current.yield + harvested })); await refreshLocal(deployment, account); void refreshActivity(); notify(`Simulated harvest added $${fmt(harvested)}`); }
+      try { setBusy(true); const hash = await localWrite('governance', 'harvest', [parseUnits(harvested.toFixed(6), 6)]); setVault((current) => ({ ...current, yield: current.yield + harvested })); await refreshLocal(deployment, account); pushLocalReceipt('Harvest', harvested, 0, hash); void refreshActivity(); notify(`Simulated harvest added $${fmt(harvested)}`); }
       catch (error) { notify(`Harvest failed: ${messageOf(error)}`); } finally { setBusy(false); }
     } else {
       setVault((current) => ({ ...current, yield: current.yield + harvested, strategy: current.strategy + harvested })); pushMock('Harvest', harvested); notify(`Simulated harvest added $${fmt(harvested)} · No real yield generated`);
@@ -288,7 +296,7 @@ export function DashboardPage() {
   async function togglePause() {
     const paused = !vault.paused;
     if (local && deployment && account) {
-      try { setBusy(true); await localWrite('governance', paused ? 'pause' : 'unpause', []); await refreshLocal(deployment, account); void refreshActivity(); notify(paused ? 'Deposits paused on local Anvil' : 'Deposits resumed on local Anvil'); }
+      try { setBusy(true); const hash = await localWrite('governance', paused ? 'pause' : 'unpause', []); await refreshLocal(deployment, account); pushLocalReceipt(paused ? 'Pause' : 'Resume', 0, 0, hash); void refreshActivity(); notify(paused ? 'Deposits paused on local Anvil' : 'Deposits resumed on local Anvil'); }
       catch (error) { notify(`Governance action failed: ${messageOf(error)}`); } finally { setBusy(false); }
     } else { setVault((current) => ({ ...current, paused })); notify(paused ? 'Mock operator paused new deposits' : 'Mock operator resumed deposits'); }
   }
@@ -337,8 +345,8 @@ export function DashboardPage() {
           </article>
         </section>
         <section className="panel activity-panel" id="activity"><div className="panel-head activity-head"><div><div className="section-kicker">ON-CHAIN ACTIVITY <span className="indexed"><i/> {statusText}</span></div><h2>Recent transactions</h2></div><button className="view-all" onClick={() => notify(`${transactions.length} ${indexedOnline ? 'indexed Anvil events' : local ? 'local receipts' : 'mock events'} available`)}>View all <span>↗</span></button></div>
-          <div className="table-wrap"><table><thead><tr><th>TYPE</th><th>AMOUNT</th><th>SHARES</th><th>TRANSACTION</th><th>TIME</th><th>STATUS</th></tr></thead><tbody>{transactions.length ? transactions.map((tx, index) => <ActivityRow key={`${tx.hash}-${index}`} tx={tx} indexed={indexedOnline} onAudit={() => void showAudit(tx)}/>) : <tr className="empty-row"><td colSpan={6}><span className="empty-icon">↗</span><strong>No transactions yet</strong><span>Your deposits and withdrawals will appear here.</span></td></tr>}</tbody></table></div>
-          <div className="activity-bottom"><span>Showing <b>{transactions.length}</b> transactions <span className="muted">· {indexedOnline ? 'Backend indexed Anvil events' : local ? indexerError ? 'Local receipts · API unavailable' : 'Local receipts · waiting for indexer' : 'Mock event indexer'}</span></span><span className="index-status"><i/> {indexedOnline ? `Indexed through block ${Math.max(0, indexer!.lastIndexedBlock).toLocaleString('en-US')}` : local ? 'Local chain connected' : 'All events indexed'}</span></div>
+          <div className="table-wrap"><table><thead><tr><th>TYPE</th><th>AMOUNT</th><th>SHARES</th><th>TRANSACTION</th><th>TIME</th><th>STATUS</th></tr></thead><tbody>{transactions.length ? transactions.map((tx, index) => <ActivityRow key={`${tx.hash}-${index}`} tx={tx} indexed={tx.indexed === true} onAudit={() => void showAudit(tx)}/>) : <tr className="empty-row"><td colSpan={6}><span className="empty-icon">↗</span><strong>No transactions yet</strong><span>Your deposits and withdrawals will appear here.</span></td></tr>}</tbody></table></div>
+          <div className="activity-bottom"><span>Showing <b>{transactions.length}</b> transactions <span className="muted">· {indexedOnline ? mockTransactions.some((transaction) => !indexedHashes.has(transaction.hash)) ? 'Backend events · recent receipts awaiting indexing' : 'Backend indexed Anvil events' : local ? indexerError ? 'Local receipts · API unavailable' : 'Local receipts · waiting for indexer' : 'Mock event indexer'}</span></span><span className="index-status"><i/> {indexedOnline ? `Indexed through block ${Math.max(0, indexer!.lastIndexedBlock).toLocaleString('en-US')}` : local ? 'Local chain connected' : 'All events indexed'}</span></div>
         </section>
         <footer><span>© 2026 NusaVault <i>·</i> A vault experience built for transparency.</span><span><a href="/docs/REQUIREMENT.md">Requirements</a><a href="/docs/arc42.md">Architecture</a><span className="footer-chain"><i/> {chainLabel}</span></span></footer>
       </div>
@@ -360,7 +368,7 @@ function ActivityRow({ tx, indexed, onAudit }: { tx: Tx; indexed: boolean; onAud
 
 function toTransaction(event: IndexedEvent): Tx {
   const type = ({ DEPOSIT: 'Deposit', WITHDRAW: 'Withdraw', ALLOCATE: 'Allocate', HARVEST: 'Harvest', PAUSE: 'Pause', UNPAUSE: 'Resume' } as Record<string, string>)[event.type] ?? event.type;
-  return { type, amount: Number(event.assetAmount) / 1_000_000, shares: Number(event.shareAmount) / 1_000_000_000, hash: event.transactionHash, time: new Date(event.timestamp).toLocaleString() };
+  return { type, amount: Number(event.assetAmount) / 1_000_000, shares: Number(event.shareAmount) / 1_000_000_000, hash: event.transactionHash, time: new Date(event.timestamp).toLocaleString(), indexed: true };
 }
 
 function messageOf(error: unknown) { return error instanceof Error ? error.message : String(error); }

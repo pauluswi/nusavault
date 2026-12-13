@@ -66,31 +66,41 @@ Expect `RPC: http://127.0.0.1:8546 chain: 31337` and an RPC result of `0x7a69` (
 
 ## Demo features and walkthrough
 
-The browser defaults to an empty in-memory preview. If the local launcher has deployed contracts, **Connect local account** switches to Anvil-backed mode. Browser activity history still resets on refresh; vault balances remain on Anvil until the node is stopped.
+There are two ways to explore the dashboard:
 
-### End-to-end Anvil UI walkthrough
+- `./demo.sh` opens the no-build static mock preview. It needs only Python 3 and keeps account, balances, and activity in browser memory.
+- `./local-demo.sh` opens the React dashboard. It shows **ANVIL READY** when the local deployment is detected, and offers both **Use mock preview** and Anvil connection controls. React mock state is also held in browser memory.
 
-Run `./local-demo.sh`, open the printed URL, then follow these steps in the dashboard. The launcher starts with a fresh local chain and seeds the deployer account with 100,000 MockUSDC.
+### React mock preview walkthrough
 
-1. Select **Connect local account**. The dashboard switches to **LOCAL ANVIL** and displays the deployer account.
+Run `./local-demo.sh`, then select **Use mock preview**. This switches the React dashboard to its in-memory simulation while leaving the local Anvil node available for a later switch.
+
+1. Select **Connect wallet** to use the fixed demo account.
+2. Select **Get mock USDC** to add simulated USDC to the wallet. These values exist only in the browser.
+3. Enter `100` and select **Deposit USDC**. The position, share count, and mock activity feed update without sending a blockchain transaction.
+4. Try **Allocate**, **Harvest yield**, and the pause/play control to explore the strategy and governance interactions in simulation.
+5. Refreshing the page resets mock balances and browser activity. Use `./demo.sh` if you want the separate static preview with no Node.js dependencies.
+
+### End-to-end local Anvil walkthrough
+
+Run `./local-demo.sh`, open the printed URL, and connect to the Solidity deployment. The launcher starts with a fresh local chain and seeds the deployer account with 100,000 MockUSDC.
+
+1. Select **Connect local account**. The dashboard switches to **LOCAL ANVIL** and displays the deployer account. The optional **Connect browser wallet** control uses Wagmi and prompts the injected wallet to add or switch to Anvil.
 2. Select **Mint test USDC**. This adds 2,500 MockUSDC to the account, for a wallet balance of 102,500 USDC.
 3. Enter `100` and select **Deposit USDC**. The UI submits approval if needed, then deposits into the ERC-4626 vault. Expect a **$100.00 TVL**, **$100.00 position**, **100.00 nUSDC shares**, and 102,400 USDC in the wallet.
 4. Select **Allocate**. Expect 72 USDC to move into the strategy; the vault TVL and position remain $100.00.
 5. Select **Harvest yield**. The demo harvest adds 0.42 MockUSDC. Expect TVL and position to rise to $100.42.
 6. Select the pause control. The deposit button becomes disabled with the “Vault deposits are paused” title. Select the control again to resume deposits.
 7. Enter `10` and select **Withdraw**. Expect a $10.00 withdrawal, approximately 9.96 shares burned, a **$90.42 TVL**, a **$90.42 position**, and a 102,410 USDC wallet balance.
-8. Check **Recent transactions**. It should show confirmed entries for withdrawal, harvest, allocation, and deposit, with local Anvil transaction hashes. Pause and resume are governance transactions but are not listed as vault activity rows.
+8. Check **Recent transactions**. Without the optional backend, the feed shows confirmed local receipts, including pause and resume, with Anvil transaction hashes.
+
+The API-backed activity flow is enabled separately with `START_BACKEND=1 ./local-demo.sh`:
+
+1. A successful UI transaction appears immediately as a **Confirmed** receipt while the backend poller catches up.
+2. The dashboard polls the local API and replaces that receipt with its decoded **Indexed** event, keeping the same transaction hash.
+3. The activity panel shows the indexer state and the latest indexed block. Pause and resume also appear as indexed vault events. The backend keeps its projection in memory, so its history resets when the launcher stops.
 
 The exact transaction hashes vary on each fresh deployment. The balances above assume the default fresh-chain seed and the listed actions in order. Stop the launcher with `Ctrl+C` when finished; Anvil state and its generated deployment file are removed.
-
-1. **Connect:** In preview mode, **Connect wallet** selects the fixed mock account. With a live deployment, **Connect local account** uses Anvil's first unlocked dev account.
-2. **Get tokens:** Select **Get mock USDC** or **Get tokens**. Preview mode adds 2,500 in memory. Local mode mints 2,500 MockUSDC on Anvil through the deployer account's minter role.
-3. **Deposit:** Enter an amount or choose **MAX**, then select **Deposit USDC**. The local mode sends token approval if needed, then calls the Solidity vault's `deposit`; preview mode updates its in-memory shares.
-4. **Allocate:** In **Strategy overview**, select **Allocate** to move up to 72% of idle assets into the simulated strategy. Local mode calls role-gated governance; preview mode updates the local simulation.
-5. **Withdraw:** Enter an amount within your vault position and select **Withdraw**. Local mode calls ERC-4626 `withdraw`, pulling liquidity from the strategy if needed.
-6. **Harvest yield:** Select **Harvest yield** to mint a small amount of MockUSDC into the local strategy and update share price. Preview mode makes the same illustrative update in memory. It is simulated yield, not investment return.
-7. **Pause or resume deposits:** Use the pause/play control. Local mode calls role-gated governance; pause blocks deposits and new allocations while withdrawals remain available.
-8. **Inspect activity:** Recent local transactions show confirmed Anvil receipt hashes. The list is only held in the current browser session. Selecting a hash displays an additional SHA-256 fingerprint of the activity details.
 
 Amounts are shown in USD for the mock USDC asset. Simulated yield is illustrative and is not a promise of return.
 
