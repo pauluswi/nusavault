@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAccount, useConnect, useDisconnect, useSwitchChain, useWalletClient } from 'wagmi';
 import { formatUnits, parseUnits } from 'viem';
-import { fetchIndexedActivity, type IndexedEvent, type IndexerSnapshot, verifyIndexedEvent } from '../../services/indexer';
+import { fetchIndexedActivity, fetchIndexedMetrics, type IndexedEvent, type IndexedMetrics, type IndexerSnapshot, verifyIndexedEvent } from '../../services/indexer';
 import {
   assetAbi, governanceAbi, publicClientFor, strategyAbi, vaultAbi,
   walletClientFor, type Deployment,
@@ -26,6 +26,8 @@ export function DashboardPage() {
   const [vault, setVault] = useState(EMPTY);
   const [mockTransactions, setMockTransactions] = useState<Tx[]>([]);
   const [indexedEvents, setIndexedEvents] = useState<IndexedEvent[]>([]);
+  const [backendMetrics, setBackendMetrics] = useState<IndexedMetrics | null>(null);
+  const [metricsError, setMetricsError] = useState('');
   const [indexer, setIndexer] = useState<IndexerSnapshot | null>(null);
   const [indexerError, setIndexerError] = useState('');
   const [amount, setAmount] = useState('');
@@ -122,6 +124,26 @@ export function DashboardPage() {
   }, [mode, walletAddress, walletConnected, walletChainId, deployment, refreshLocal]);
 
   const indexedOnline = Boolean(deployment && indexer && ['CONNECTED', 'SYNCING', 'RETRYING'].includes(indexer.state));
+  const metricsWallet = mode === 'local' ? account ?? undefined : mode === 'wallet' && walletConnected ? walletAddress : undefined;
+  useEffect(() => {
+    if (!deployment || !indexedOnline) {
+      setBackendMetrics(null);
+      setMetricsError('');
+      return;
+    }
+    let active = true;
+    const refresh = async () => {
+      try {
+        const metrics = await fetchIndexedMetrics(deployment, metricsWallet);
+        if (active) { setBackendMetrics(metrics); setMetricsError(''); }
+      } catch (error) {
+        if (active) { setBackendMetrics(null); setMetricsError(messageOf(error)); }
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [deployment, indexedOnline, metricsWallet]);
   const apiTransactions = indexedEvents.map((event) => toTransaction(event));
   const indexedHashes = new Set(apiTransactions.map((transaction) => transaction.hash));
   const transactions = indexedOnline
@@ -372,6 +394,15 @@ export function DashboardPage() {
           <Metric title="SHARE PRICE" value={`$${fmt(price, 4)}`} foot={`${total ? fmt(vault.yield / Math.max(vault.assets, 1) * 100) : '0.00'}% simulated strategy yield`} icon="↗"/>
           <article className="metric-card"><div className="metric-label">AVAILABLE BALANCE <span className="info" title="Mock USDC in your wallet">i</span></div><div className="metric-value">${fmt(vault.wallet)}</div><div className="metric-foot"><span>Mock USDC</span><button className="text-action" onClick={() => void doFaucet()}>Get tokens ↗</button></div><div className="coin-icon">$</div></article>
         </section>
+        {indexedOnline && <section className="indexed-metrics">
+          <div className="indexed-metrics-heading"><div><div className="section-kicker">BACKEND INDEXED METRICS</div><p>Event-derived flows from the local API; on-chain cards above remain the live contract balances.</p></div>{backendMetrics && <span>BLOCK {Math.max(0, backendMetrics.vault.lastIndexedBlock).toLocaleString('en-US')}</span>}</div>
+          {backendMetrics ? <div className="metric-grid">
+            <Metric title="TOTAL DEPOSITED" value={`$${fmt(human(BigInt(backendMetrics.vault.totalDepositedRaw), backendMetrics.vault.assetDecimals))}`} foot="Indexed deposit events" icon="↓"/>
+            <Metric title="TOTAL WITHDRAWN" value={`$${fmt(human(BigInt(backendMetrics.vault.totalWithdrawnRaw), backendMetrics.vault.assetDecimals))}`} foot="Indexed withdrawal events" icon="↑"/>
+            <Metric title="YOUR NET ASSET FLOW" value={backendMetrics.user ? `$${fmt(human(BigInt(backendMetrics.user.netAssetFlowRaw), backendMetrics.vault.assetDecimals))}` : 'Connect account'} foot={backendMetrics.user ? `${fmt(human(BigInt(backendMetrics.user.netShareFlowRaw), backendMetrics.vault.shareDecimals), 6)} nUSDC net shares · indexed events` : 'Wallet-specific event totals'} icon="◉"/>
+            <Metric title="INDEXED EVENTS" value={backendMetrics.vault.eventCount.toLocaleString('en-US')} foot={backendMetrics.user ? `${backendMetrics.user.eventCount.toLocaleString('en-US')} for this wallet` : 'For this vault'} icon="↗"/>
+          </div> : <div className="metrics-message">{metricsError ? `Backend metrics unavailable: ${metricsError}` : 'Loading backend metrics…'}</div>}
+        </section>}
         <section className="main-grid">
           <article className="panel vault-panel"><div className="panel-head"><div><div className="section-kicker">YOUR VAULT</div><h2>Put your USDC to work.</h2></div><div className="token-badge"><span className="coin-small">$</span> USDC <span className="badge-caret">⌄</span></div></div>
             <div className="position-line"><span>Available to deposit</span><strong>{fmt(vault.wallet)} USDC</strong></div><div className="amount-box"><input type="number" min="0" step="0.01" placeholder="0.00" aria-label="Amount in USDC" value={amount} onChange={(event) => setAmount(event.target.value)}/><span>USDC</span><button onClick={() => setAmount(fmt(vault.wallet))}>MAX</button></div>

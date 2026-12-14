@@ -29,6 +29,32 @@ export type AuditVerification = {
   matches: boolean;
 };
 
+export type VaultMetrics = {
+  chainId: number;
+  vaultAddress: string;
+  totalDepositedRaw: string;
+  totalWithdrawnRaw: string;
+  netAssetFlowRaw: string;
+  netShareFlowRaw: string;
+  assetDecimals: number;
+  shareDecimals: number;
+  eventCount: number;
+  lastIndexedBlock: number;
+};
+
+export type UserMetrics = {
+  chainId: number;
+  vaultAddress: string;
+  walletAddress: string;
+  totalDepositedRaw: string;
+  totalWithdrawnRaw: string;
+  netAssetFlowRaw: string;
+  netShareFlowRaw: string;
+  eventCount: number;
+};
+
+export type IndexedMetrics = { vault: VaultMetrics; user: UserMetrics | null };
+
 function apiBaseFor(deployment: Deployment) {
   if (!deployment.apiUrl) throw new Error('No local event API is configured');
   const base = new URL(deployment.apiUrl);
@@ -53,6 +79,21 @@ export async function fetchIndexedActivity(deployment: Deployment) {
   if (!response.ok) throw new Error(`Transactions returned HTTP ${response.status}`);
   const page = (await response.json()) as { items: IndexedEvent[] };
   return { status, events: page.items ?? [] };
+}
+
+export async function fetchIndexedMetrics(deployment: Deployment, walletAddress?: string): Promise<IndexedMetrics> {
+  const base = apiBaseFor(deployment);
+  const params = new URLSearchParams({ chainId: String(deployment.chainId) });
+  const vaultUrl = new URL(`/api/v1/vaults/${encodeURIComponent(deployment.vault)}/stats?${params}`, base);
+  const vaultResponse = await fetch(vaultUrl, { cache: 'no-store' });
+  if (!vaultResponse.ok) throw new Error(`Vault metrics returned HTTP ${vaultResponse.status}`);
+  const vault = await vaultResponse.json() as VaultMetrics;
+  if (!walletAddress) return { vault, user: null };
+
+  const userUrl = new URL(`/api/v1/vaults/${encodeURIComponent(deployment.vault)}/users/${encodeURIComponent(walletAddress)}?${params}`, base);
+  const userResponse = await fetch(userUrl, { cache: 'no-store' });
+  if (!userResponse.ok) throw new Error(`User metrics returned HTTP ${userResponse.status}`);
+  return { vault, user: await userResponse.json() as UserMetrics };
 }
 
 export async function verifyIndexedEvent(deployment: Deployment, event: IndexedEvent) {
