@@ -3,7 +3,9 @@ import type { Deployment } from './contracts';
 export type IndexedEvent = {
   chainId: number;
   blockNumber: number;
+  blockHash: string;
   transactionHash: `0x${string}`;
+  logIndex: number;
   vaultAddress: string;
   type: string;
   actor: string;
@@ -20,12 +22,24 @@ export type IndexerSnapshot = {
   message: string;
 };
 
-export async function fetchIndexedActivity(deployment: Deployment) {
+export type AuditVerification = {
+  transactionHash: string;
+  calculatedFingerprint: string;
+  checked: boolean;
+  matches: boolean;
+};
+
+function apiBaseFor(deployment: Deployment) {
   if (!deployment.apiUrl) throw new Error('No local event API is configured');
   const base = new URL(deployment.apiUrl);
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname)) {
     throw new Error('The local event API must use loopback');
   }
+  return base;
+}
+
+export async function fetchIndexedActivity(deployment: Deployment) {
+  const base = apiBaseFor(deployment);
   const statusResponse = await fetch(new URL('/api/v1/indexer/status', base), { cache: 'no-store' });
   if (!statusResponse.ok) throw new Error(`Indexer status returned HTTP ${statusResponse.status}`);
   const status = (await statusResponse.json()) as IndexerSnapshot;
@@ -39,4 +53,28 @@ export async function fetchIndexedActivity(deployment: Deployment) {
   if (!response.ok) throw new Error(`Transactions returned HTTP ${response.status}`);
   const page = (await response.json()) as { items: IndexedEvent[] };
   return { status, events: page.items ?? [] };
+}
+
+export async function verifyIndexedEvent(deployment: Deployment, event: IndexedEvent) {
+  const canonical = [
+    event.chainId.toString(),
+    event.blockNumber.toString(),
+    event.blockHash,
+    event.transactionHash,
+    event.logIndex.toString(),
+    event.vaultAddress,
+    event.type,
+    event.actor,
+    event.assetAmount,
+    event.shareAmount,
+    event.timestamp,
+  ].join('|');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+  const fingerprint = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const base = apiBaseFor(deployment);
+  const params = new URLSearchParams({ chainId: String(deployment.chainId), fingerprint });
+  const url = new URL(`/api/v1/audit/${encodeURIComponent(event.transactionHash)}?${params}`, base);
+  const response = await fetch(url, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`Audit verification returned HTTP ${response.status}`);
+  return await response.json() as AuditVerification;
 }

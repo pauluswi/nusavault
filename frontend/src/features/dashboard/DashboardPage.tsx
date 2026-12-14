@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAccount, useConnect, useDisconnect, useSwitchChain, useWalletClient } from 'wagmi';
 import { formatUnits, parseUnits } from 'viem';
-import { fetchIndexedActivity, type IndexedEvent, type IndexerSnapshot } from '../../services/indexer';
+import { fetchIndexedActivity, type IndexedEvent, type IndexerSnapshot, verifyIndexedEvent } from '../../services/indexer';
 import {
   assetAbi, governanceAbi, publicClientFor, strategyAbi, vaultAbi,
   walletClientFor, type Deployment,
@@ -9,6 +9,7 @@ import {
 import '../../styles.css';
 
 type Tx = { type: string; amount: number; shares: number; hash: string; time: string; indexed?: boolean };
+type AuditDisplay = { title: string; details: string; fingerprint: string; transactionHash: string; outcome: 'verified' | 'mismatch' | 'unchecked' | 'local' | 'unavailable' };
 type Mode = 'mock' | 'local' | 'wallet';
 type VaultState = { wallet: number; walletRaw: bigint; shares: number; sharesRaw: bigint; totalShares: number; assets: number; strategy: number; yield: number; paused: boolean };
 const MOCK_ACCOUNT = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
@@ -30,7 +31,8 @@ export function DashboardPage() {
   const [amount, setAmount] = useState('');
   const [toastText, setToastText] = useState('');
   const [noticeVisible, setNoticeVisible] = useState(true);
-  const [auditHash, setAuditHash] = useState('');
+  const [auditDisplay, setAuditDisplay] = useState<AuditDisplay | null>(null);
+  const [auditLoading, setAuditLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mockSequence, setMockSequence] = useState(1);
@@ -302,10 +304,46 @@ export function DashboardPage() {
   }
 
   async function showAudit(tx: Tx) {
-    const source = `${tx.hash}|${tx.type}|${tx.amount.toFixed(2)}|${tx.shares.toFixed(6)}`;
-    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
-    setAuditHash(Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join(''));
     setModalOpen(true);
+    setAuditDisplay(null);
+    setAuditLoading(true);
+    const source = `${tx.hash}|${tx.type}|${tx.amount.toFixed(2)}|${tx.shares.toFixed(6)}`;
+    const localFingerprint = await sha256Hex(source);
+    const indexedEvent = indexedEvents.find((event) => event.transactionHash.toLowerCase() === tx.hash.toLowerCase());
+    if (indexedOnline && deployment?.apiUrl && indexedEvent) {
+      try {
+        const verification = await verifyIndexedEvent(deployment, indexedEvent);
+        const matched = verification.checked && verification.matches;
+        setAuditDisplay({
+          title: matched ? 'Indexed fingerprint verified' : verification.checked ? 'Fingerprint mismatch' : 'Fingerprint not compared',
+          details: matched
+            ? 'The backend fingerprint matches the indexed event fields. This verifies the in-memory event record; the transaction hash remains the chain reference.'
+            : verification.checked
+              ? 'The backend fingerprint does not match the indexed event fields returned to the dashboard.'
+              : 'The backend returned a fingerprint without comparing it to the submitted event data.',
+          fingerprint: verification.calculatedFingerprint,
+          transactionHash: verification.transactionHash,
+          outcome: matched ? 'verified' : verification.checked ? 'mismatch' : 'unchecked',
+        });
+      } catch (error) {
+        setAuditDisplay({
+          title: 'Backend verification unavailable',
+          details: `The browser could not verify this indexed event with the API (${messageOf(error)}). The displayed fingerprint is browser-calculated only.`,
+          fingerprint: localFingerprint,
+          transactionHash: tx.hash,
+          outcome: 'unavailable',
+        });
+      }
+    } else {
+      setAuditDisplay({
+        title: 'Local activity fingerprint',
+        details: 'This SHA-256 fingerprint is calculated in the browser from the activity details shown here. It is not backend-verified or proof of chain inclusion.',
+        fingerprint: localFingerprint,
+        transactionHash: tx.hash,
+        outcome: 'local',
+      });
+    }
+    setAuditLoading(false);
   }
 
   const statusText = indexedOnline ? `API ${indexer!.state}` : local ? 'ANVIL RECEIPTS' : 'INDEXER SYNCED';
@@ -352,7 +390,7 @@ export function DashboardPage() {
       </div>
     </main>
     {toastText && <div className="toast show" role="status">{toastText}</div>}
-    {modalOpen && <div className="modal-backdrop open" onClick={() => setModalOpen(false)}><div className="modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setModalOpen(false)}>×</button><div className="modal-check">✓</div><div className="section-kicker">AUDIT FINGERPRINT</div><h2>Record fingerprint</h2><p>This SHA-256 value covers the activity details shown here; the transaction hash remains the chain reference.</p><code>sha256: {auditHash}</code><button className="button button-primary" onClick={() => setModalOpen(false)}>Done</button></div></div>}
+    {modalOpen && <div className="modal-backdrop open" onClick={() => setModalOpen(false)}><div className="modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setModalOpen(false)}>×</button><div className={`modal-check ${auditDisplay && ['mismatch', 'unchecked', 'unavailable'].includes(auditDisplay.outcome) ? 'audit-warning' : ''}`}>{auditLoading ? '…' : auditDisplay?.outcome === 'verified' || auditDisplay?.outcome === 'local' ? '✓' : '!'}</div><div className="section-kicker">AUDIT FINGERPRINT</div><h2>{auditLoading ? 'Verifying indexed event…' : auditDisplay?.title ?? 'Activity fingerprint'}</h2><p>{auditLoading ? 'Checking the canonical event fingerprint with the local backend.' : auditDisplay?.details}</p>{auditDisplay && <><small className="audit-transaction">Transaction {short(auditDisplay.transactionHash)}</small><code>sha256: {auditDisplay.fingerprint}</code></>}<button className="button button-primary" onClick={() => setModalOpen(false)}>Done</button></div></div>}
   </div>;
 }
 
@@ -372,3 +410,11 @@ function toTransaction(event: IndexedEvent): Tx {
 }
 
 function messageOf(error: unknown) { return error instanceof Error ? error.message : String(error); }
+
+async function sha256Hex(source: string) {
+  if (window.crypto?.subtle) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+  return `simulated-${btoa(source).replace(/=/g, '').slice(0, 42)}`;
+}
