@@ -106,6 +106,12 @@ The API-backed activity flow is enabled separately with `START_BACKEND=1 ./local
 2. The dashboard polls the local API and replaces that receipt with its decoded **Indexed** event, keeping the same transaction hash.
 3. The dashboard's **Backend API** card shows `UP` with the in-memory persistence profile, and **Anvil Event Indexer** shows its state, indexed block versus chain head, failure count, last successful poll, and any next retry. The health card refreshes every five seconds; indexer status follows the activity poll. An unavailable API or disabled/retrying indexer is shown explicitly. The activity panel also shows the indexer state and latest indexed block. Pause and resume appear as indexed vault events. The backend keeps its projection in memory, so its history resets when the launcher stops.
 
+#### Backend health and indexer status walkthrough
+
+With the backend-enabled launcher running, the two status cards appear near the top of the dashboard below the Anvil chain banner. A healthy run shows a green **Backend API · UP** card with `in-memory storage`, and a green **Anvil Event Indexer · CONNECTED** card with its indexed block, chain head, failure count, and last successful poll.
+
+To see the unavailable state, stop the demo and run `./local-demo.sh` without `START_BACKEND=1`, or stop the API while leaving Anvil and the dashboard running. The cards turn red and show **UNAVAILABLE** with the API fetch error; the dashboard remains usable and its activity feed falls back to local receipts. Start `START_BACKEND=1 ./local-demo.sh` again for a clean healthy session. Select **Use mock preview** to hide the backend cards and use the in-memory wallet and vault actions independently of API availability.
+
 #### Verify backend vault and user metrics
 
 Start a fresh demo with `START_BACKEND=1 ./local-demo.sh`, connect the **local account**, and wait for **BACKEND INDEXED METRICS** to appear. The four cards in this section come from the API's indexed event projection; the main dashboard cards above continue to show live contract balances. The indexed section refreshes every five seconds, so allow a few seconds after each transaction for it to catch up.
