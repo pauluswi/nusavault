@@ -308,6 +308,8 @@ The reported findings were reviewed and dispositioned as follows:
 
 **Latest CI security check:** [CI run #25](https://github.com/pauluswi/nusavault/actions/runs/49528124169) passed the Contracts workspace checks, including contract build/tests and `security-check.sh` (Foundry lint/build and Slither 0.11.6). The documented low-impact notes are not treated as unresolved high-impact findings. This result applies to that run's commit; check the CI badge or workflow runs for the latest revision.
 
+The Anvil deployment intentionally concentrates authority in the local deployer: it is governance and mock-token admin/minter, pauser, and strategy manager; the simulated strategy also receives mock-token minter permission for simulated harvests. Foundry tests assert this role model and cover successful and unauthorized pause/unpause, strategy configuration, allocation, and harvest calls. Treat these grants as local-demo configuration only; review and replace the role plan before any public testnet deployment. See [`contracts/SECURITY_REVIEW.md`](contracts/SECURITY_REVIEW.md#anvil-deployment-role-model) for details.
+
 ## Roadmap toward the documented architecture
 
 The steps below move from the current browser prototype toward the target system in [`docs/arc42.md`](docs/arc42.md). Keep the mock demo runnable throughout so contributors can still explore the product without external services.

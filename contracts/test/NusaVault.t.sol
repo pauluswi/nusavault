@@ -142,6 +142,24 @@ contract NusaVaultTest is TestBase {
         governance.pause();
     }
 
+    function testAuthorizedPauserCanPauseAndUnpause() public {
+        governance.pause();
+        assertTrue(vault.paused());
+
+        governance.unpause();
+        assertTrue(!vault.paused());
+    }
+
+    function testUnauthorizedCallerCannotUnpause() public {
+        governance.pause();
+
+        vm.expectRevert();
+        vm.prank(BOB);
+        governance.unpause();
+
+        assertTrue(vault.paused());
+    }
+
     function testVaultRejectsDirectGovernanceCalls() public {
         vm.expectRevert();
         vm.prank(address(this));
@@ -153,6 +171,43 @@ contract NusaVaultTest is TestBase {
         vm.expectRevert();
         vm.prank(BOB);
         governance.setStrategy(address(0));
+    }
+
+    function testAuthorizedStrategyManagerCanChangeStrategy() public {
+        governance.setStrategy(address(0));
+        assertEq(address(vault.strategy()), address(0));
+
+        governance.setStrategy(address(strategy));
+        assertEq(address(vault.strategy()), address(strategy));
+    }
+
+    function testUnauthorizedCallerCannotAllocate() public {
+        _deposit(ALICE, ONE_USDC);
+
+        vm.expectRevert();
+        vm.prank(BOB);
+        governance.allocate(ONE_USDC);
+
+        assertEq(strategy.totalAssets(), 0);
+    }
+
+    function testUnauthorizedCallerCannotHarvest() public {
+        vm.expectRevert();
+        vm.prank(BOB);
+        governance.harvest(ONE_USDC);
+
+        assertEq(strategy.totalAssets(), 0);
+    }
+
+    function testAnvilDeploymentRoleGrantsMatchExpectedModel() public {
+        assertTrue(governance.hasRole(governance.DEFAULT_ADMIN_ROLE(), address(this)));
+        assertTrue(governance.hasRole(governance.PAUSER_ROLE(), address(this)));
+        assertTrue(governance.hasRole(governance.STRATEGY_MANAGER_ROLE(), address(this)));
+        assertTrue(!governance.hasRole(governance.PAUSER_ROLE(), BOB));
+        assertTrue(!governance.hasRole(governance.STRATEGY_MANAGER_ROLE(), BOB));
+        assertTrue(asset.hasRole(asset.MINTER_ROLE(), address(this)));
+        assertTrue(asset.hasRole(asset.MINTER_ROLE(), address(strategy)));
+        assertTrue(!asset.hasRole(asset.MINTER_ROLE(), BOB));
     }
 
     function testStrategyCannotBeReplacedWhileItHoldsAssets() public {
