@@ -106,6 +106,14 @@ The API-backed activity flow is enabled separately with `START_BACKEND=1 ./local
 2. The dashboard polls the local API and replaces that receipt with its decoded **Indexed** event, keeping the same transaction hash.
 3. The activity panel shows the indexer state and the latest indexed block. Pause and resume also appear as indexed vault events. The backend keeps its projection in memory, so its history resets when the launcher stops.
 
+#### Verify backend vault and user metrics
+
+Start a fresh demo with `START_BACKEND=1 ./local-demo.sh`, connect the **local account**, and wait for **BACKEND INDEXED METRICS** to appear. The four cards in this section come from the API's indexed event projection; the main dashboard cards above continue to show live contract balances. The indexed section refreshes every five seconds, so allow a few seconds after each transaction for it to catch up.
+
+1. Enter `100` and select **Deposit USDC**. Once indexed, expect **Total deposited $100.00**, **Total withdrawn $0.00**, **Your net asset flow $100.00**, and **Indexed events 1**. The connected wallet's user totals should show the same $100.00 net flow and 100.000000 nUSDC net shares.
+2. Enter `25` and select **Withdraw**. After indexing, expect **Total deposited $100.00**, **Total withdrawn $25.00**, **Your net asset flow $75.00**, and **Indexed events 2**. The user totals should show $75.00 net flow and 75.000000 nUSDC net shares.
+3. The API reports these event-derived flows in raw token units (`assetDecimals: 6`, `shareDecimals: 9`). They are not a replacement for live TVL or current wallet position: for example, strategy harvests can change on-chain value without changing deposit/withdrawal flow totals. In mock preview, this API section is hidden and the in-memory dashboard metrics continue to work as before.
+
 The exact transaction hashes vary on each fresh deployment. The balances above assume the default fresh-chain seed and the listed actions in order. Stop the launcher with `Ctrl+C` when finished; Anvil state and its generated deployment file are removed.
 
 Amounts are shown in USD for the mock USDC asset. Simulated yield is illustrative and is not a promise of return.
