@@ -19,7 +19,18 @@ export type IndexerSnapshot = {
   chainId: number | null;
   lastIndexedBlock: number;
   chainHead: number;
+  consecutiveFailures: number;
+  lastSuccessfulPoll: string | null;
+  nextRetryAt: string | null;
   message: string;
+};
+
+export type BackendHealth = {
+  status: string;
+  persistence: string;
+  batchIngestion: string;
+  anvilIndexerState: string;
+  checkedAt: string;
 };
 
 export type AuditVerification = {
@@ -79,6 +90,13 @@ export async function fetchIndexedActivity(deployment: Deployment) {
   if (!response.ok) throw new Error(`Transactions returned HTTP ${response.status}`);
   const page = (await response.json()) as { items: IndexedEvent[] };
   return { status, events: page.items ?? [] };
+}
+
+export async function fetchBackendHealth(deployment: Deployment): Promise<BackendHealth> {
+  const base = apiBaseFor(deployment);
+  const response = await fetch(new URL('/api/v1/health', base), { cache: 'no-store' });
+  if (!response.ok) throw new Error(`Backend health returned HTTP ${response.status}`);
+  return await response.json() as BackendHealth;
 }
 
 export async function fetchIndexedMetrics(deployment: Deployment, walletAddress?: string): Promise<IndexedMetrics> {

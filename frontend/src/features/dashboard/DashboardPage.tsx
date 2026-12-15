@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAccount, useConnect, useDisconnect, useSwitchChain, useWalletClient } from 'wagmi';
 import { formatUnits, parseUnits } from 'viem';
-import { fetchIndexedActivity, fetchIndexedMetrics, type IndexedEvent, type IndexedMetrics, type IndexerSnapshot, verifyIndexedEvent } from '../../services/indexer';
+import { fetchBackendHealth, fetchIndexedActivity, fetchIndexedMetrics, type BackendHealth, type IndexedEvent, type IndexedMetrics, type IndexerSnapshot, verifyIndexedEvent } from '../../services/indexer';
 import {
   assetAbi, governanceAbi, publicClientFor, strategyAbi, vaultAbi,
   walletClientFor, type Deployment,
@@ -30,6 +30,8 @@ export function DashboardPage() {
   const [metricsError, setMetricsError] = useState('');
   const [indexer, setIndexer] = useState<IndexerSnapshot | null>(null);
   const [indexerError, setIndexerError] = useState('');
+  const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
+  const [backendHealthError, setBackendHealthError] = useState('');
   const [amount, setAmount] = useState('');
   const [toastText, setToastText] = useState('');
   const [noticeVisible, setNoticeVisible] = useState(true);
@@ -124,9 +126,29 @@ export function DashboardPage() {
   }, [mode, walletAddress, walletConnected, walletChainId, deployment, refreshLocal]);
 
   const indexedOnline = Boolean(deployment && indexer && ['CONNECTED', 'SYNCING', 'RETRYING'].includes(indexer.state));
+  const showBackendStatus = Boolean(deployment && !previewMode);
+  useEffect(() => {
+    if (!deployment || !showBackendStatus) {
+      setBackendHealth(null);
+      setBackendHealthError('');
+      return;
+    }
+    let active = true;
+    const refresh = async () => {
+      try {
+        const health = await fetchBackendHealth(deployment);
+        if (active) { setBackendHealth(health); setBackendHealthError(''); }
+      } catch (error) {
+        if (active) { setBackendHealth(null); setBackendHealthError(messageOf(error)); }
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [deployment, showBackendStatus]);
   const metricsWallet = mode === 'local' ? account ?? undefined : mode === 'wallet' && walletConnected ? walletAddress : undefined;
   useEffect(() => {
-    if (!deployment || !indexedOnline) {
+    if (!deployment || !indexedOnline || previewMode) {
       setBackendMetrics(null);
       setMetricsError('');
       return;
@@ -143,7 +165,7 @@ export function DashboardPage() {
     void refresh();
     const timer = window.setInterval(() => void refresh(), 5000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [deployment, indexedOnline, metricsWallet]);
+  }, [deployment, indexedOnline, metricsWallet, previewMode]);
   const apiTransactions = indexedEvents.map((event) => toTransaction(event));
   const indexedHashes = new Set(apiTransactions.map((transaction) => transaction.hash));
   const transactions = indexedOnline
@@ -369,6 +391,7 @@ export function DashboardPage() {
   }
 
   const statusText = indexedOnline ? `API ${indexer!.state}` : local ? 'ANVIL RECEIPTS' : 'INDEXER SYNCED';
+  const indexerStatusLabel = indexer?.state ?? (indexerError ? 'UNAVAILABLE' : 'CHECKING');
   const chainLabel = deployment ? `Anvil chain · ${deployment.chainId.toLocaleString('en-US')}` : 'Mock chain · 31,337';
   const networkLabel = local ? 'ANVIL · 31337' : deployment ? 'ANVIL READY' : 'LOCAL SIMULATION';
   const accountLabel = currentAccount ? short(currentAccount) : 'Connect wallet';
@@ -386,6 +409,17 @@ export function DashboardPage() {
     <main><header className="topbar"><div className="crumb">Workspace <span>/</span> <b>Overview</b></div><div className="top-actions"><span className="demo-pill" id="modePill"><i/> {local ? 'LOCAL ANVIL' : deployment ? 'ANVIL READY' : mode === 'wallet' ? 'WALLET CONNECTED' : 'DEMO MODE'}</span><button className="wallet-button" onClick={() => void connectDashboard()}>{connected ? <><span className="pulse inline-pulse"/> {accountLabel} <span>⌄</span></> : <>Connect {deployment && !previewMode ? 'local account' : 'wallet'} <span>↗</span></>}</button>{deployment && !previewMode && <button className="mini-button" onClick={() => { setPreviewMode(true); setMode('mock'); setAccount(null); setVault(EMPTY); setMockTransactions([]); }}>Use mock preview</button>}{deployment && !walletConnected && !local && <button className="mini-button" onClick={() => void connectBrowserWallet()}>Connect browser wallet</button>}</div></header>
       <div className="content" id="overview">
         <div className={`chain-banner ${deployment ? 'chain-banner-live' : ''}`}><span className="chain-banner-dot"/><div><strong>{deployment ? `LOCAL ANVIL ${local ? 'CONNECTED' : 'AVAILABLE'}` : 'MOCK PREVIEW'}</strong><span>{deployment ? `Chain ID ${deployment.chainId} · Local development network` : 'No blockchain connected · preview data is simulated'}</span></div></div>
+        {showBackendStatus && <section className="backend-status-panel" aria-label="Backend and indexer status">
+          <article className={`backend-status-card ${backendHealth?.status === 'UP' ? 'status-up' : backendHealthError ? 'status-down' : 'status-pending'}`}>
+            <div className="section-kicker">BACKEND API</div><strong><i/>{backendHealth?.status ?? (backendHealthError ? 'UNAVAILABLE' : 'CHECKING')}</strong>
+            <span>{backendHealth ? `${backendHealth.persistence} storage · batch ingestion ${backendHealth.batchIngestion.toLowerCase()} · checked ${new Date(backendHealth.checkedAt).toLocaleTimeString()}` : backendHealthError ? backendHealthError : 'Checking local API health…'}</span>
+          </article>
+          <article className={`backend-status-card ${['CONNECTED', 'SYNCING'].includes(indexerStatusLabel) ? 'status-up' : ['RETRYING', 'WAITING_FOR_DEPLOYMENT'].includes(indexerStatusLabel) ? 'status-pending' : indexerStatusLabel === 'UNAVAILABLE' ? 'status-down' : 'status-pending'}`}>
+            <div className="section-kicker">ANVIL EVENT INDEXER</div><strong><i/>{indexerStatusLabel}</strong>
+            <span>{indexer ? `${indexer.message} · block ${Math.max(0, indexer.lastIndexedBlock).toLocaleString('en-US')} of ${Math.max(0, indexer.chainHead).toLocaleString('en-US')} · ${indexer.consecutiveFailures} failures${indexer.lastSuccessfulPoll ? ` · last success ${new Date(indexer.lastSuccessfulPoll).toLocaleTimeString()}` : ''}` : indexerError || 'Waiting for indexer status…'}</span>
+            {indexer?.nextRetryAt && <small>Next retry {new Date(indexer.nextRetryAt).toLocaleTimeString()}</small>}
+          </article>
+        </section>}
         <section className="page-heading"><div><div className="eyebrow">LOCAL DEVELOPMENT <span className="live"><i/> {local ? 'CONTRACTS CONNECTED' : 'LIVE SIMULATION'}</span></div><h1>Your vault, at a glance.</h1><p>A clear picture of your assets and how they’re working.</p></div><button className="button button-outline" onClick={() => void doFaucet()} disabled={busy}>＋ {local ? 'Mint test USDC' : 'Get mock USDC'}</button></section>
         {noticeVisible && <div className="notice"><span className="notice-icon">✳</span><div><strong>{local ? 'Local Anvil contracts connected' : deployment ? 'Local Anvil deployment available' : 'Simulation environment'}</strong><span>{local ? 'Transactions use Anvil’s unlocked development account. Test USDC and simulated harvests have no value outside this local node.' : deployment ? 'A local Anvil deployment is ready. Connect the local development account to use Solidity contracts, or stay in the in-memory preview.' : 'Balances, yield, wallet activity, and chain data are mock values held in memory. No real assets or external services are connected.'}</span></div><button className="notice-close" aria-label="Dismiss notice" onClick={() => setNoticeVisible(false)}>×</button></div>}
         <section className="metric-grid">
@@ -394,7 +428,7 @@ export function DashboardPage() {
           <Metric title="SHARE PRICE" value={`$${fmt(price, 4)}`} foot={`${total ? fmt(vault.yield / Math.max(vault.assets, 1) * 100) : '0.00'}% simulated strategy yield`} icon="↗"/>
           <article className="metric-card"><div className="metric-label">AVAILABLE BALANCE <span className="info" title="Mock USDC in your wallet">i</span></div><div className="metric-value">${fmt(vault.wallet)}</div><div className="metric-foot"><span>Mock USDC</span><button className="text-action" onClick={() => void doFaucet()}>Get tokens ↗</button></div><div className="coin-icon">$</div></article>
         </section>
-        {indexedOnline && <section className="indexed-metrics">
+        {indexedOnline && !previewMode && <section className="indexed-metrics">
           <div className="indexed-metrics-heading"><div><div className="section-kicker">BACKEND INDEXED METRICS</div><p>Event-derived flows from the local API; on-chain cards above remain the live contract balances.</p></div>{backendMetrics && <span>BLOCK {Math.max(0, backendMetrics.vault.lastIndexedBlock).toLocaleString('en-US')}</span>}</div>
           {backendMetrics ? <div className="metric-grid">
             <Metric title="TOTAL DEPOSITED" value={`$${fmt(human(BigInt(backendMetrics.vault.totalDepositedRaw), backendMetrics.vault.assetDecimals))}`} foot="Indexed deposit events" icon="↓"/>
