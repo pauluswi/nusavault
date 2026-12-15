@@ -3,10 +3,7 @@ pragma solidity 0.8.24;
 
 import { SafeERC20 } from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-
-interface IMockMintableAsset {
-    function mint(address account, uint256 amount) external;
-}
+import { IMockMintableAsset } from "./interfaces/IMockMintableAsset.sol";
 
 /// @notice Local-only strategy. Harvested yield is minted mock collateral, not investment income.
 contract SimulatedStrategy {
@@ -41,7 +38,7 @@ contract SimulatedStrategy {
 
     function deposit(uint256 assets) external onlyVault {
         if (assets == 0) revert ZeroAmount();
-        IERC20(asset).safeTransferFrom(vault, address(this), assets);
+        IERC20(asset).safeTransferFrom(msg.sender, address(this), assets);
         emit StrategyDeposit(assets);
     }
 

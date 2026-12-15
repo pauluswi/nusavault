@@ -125,6 +125,8 @@ contract NusaVault is ERC4626, Pausable, ReentrancyGuard {
         override
         nonReentrant
     {
+        // Rejecting a zero asset or share amount is an intentional input boundary.
+        // slither-disable-next-line incorrect-equality
         if (assets == 0 || shares == 0) revert ZeroAmount();
         super._deposit(caller, receiver, assets, shares);
     }
@@ -137,6 +139,7 @@ contract NusaVault is ERC4626, Pausable, ReentrancyGuard {
         uint256 shares
     ) internal override nonReentrant {
         // ERC-4626 redeem may legitimately round a tiny share amount down to zero assets.
+        // slither-disable-next-line incorrect-equality
         if (shares == 0) revert ZeroAmount();
 
         uint256 idleAssets = IERC20(asset()).balanceOf(address(this));

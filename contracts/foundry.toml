@@ -15,6 +15,10 @@ line_length = 100
 tab_width = 4
 bracket_spacing = true
 
+# Preserve public immutable getter names and the conventional Foundry `vm` cheatcode handle.
+[lint]
+exclude_lints = ["screaming-snake-case-immutable", "screaming-snake-case-const"]
+
 [fuzz]
 runs = 256
 
