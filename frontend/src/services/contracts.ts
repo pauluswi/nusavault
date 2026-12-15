@@ -37,6 +37,39 @@ export type Deployment = {
   strategy: `0x${string}`;
 };
 
+const ADDRESS_PATTERN = /^0x(?!0{40}$)[0-9a-fA-F]{40}$/;
+
+function isLoopbackHttpUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:'
+      && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+      && url.port !== ''
+      && url.username === ''
+      && url.password === ''
+      && url.pathname === '/'
+      && url.search === ''
+      && url.hash === '';
+  } catch {
+    return false;
+  }
+}
+
+export function parseDeployment(value: unknown): Deployment | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const config = value as Record<string, unknown>;
+  if (config.chainId !== 31337 || !isLoopbackHttpUrl(config.rpcUrl)) return null;
+  if (config.apiUrl !== undefined && !isLoopbackHttpUrl(config.apiUrl)) return null;
+
+  for (const field of ['deployer', 'asset', 'vault', 'governance', 'strategy'] as const) {
+    const address = config[field];
+    if (typeof address !== 'string' || !ADDRESS_PATTERN.test(address)) return null;
+  }
+
+  return config as Deployment;
+}
+
 export function publicClientFor(deployment: Deployment) {
   return createPublicClient({ chain: foundry, transport: http(deployment.rpcUrl) });
 }

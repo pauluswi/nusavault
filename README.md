@@ -59,7 +59,7 @@ In preview mode, wallet, token, chain, strategy, transaction indexer, and audit 
 
 ### `local-demo.sh`: dashboard connected to Solidity contracts
 
-Use `local-demo.sh` when you want to exercise the Solidity vault on a local Anvil chain. It starts Anvil, deploys the contracts, and serves the React dashboard in one command. Install Node.js 20.19+ dependencies once, then install Foundry's pinned OpenZeppelin dependency:
+Use `local-demo.sh` when you want to exercise the Solidity vault on a local Anvil chain. It starts Anvil, deploys the contracts, validates the generated deployment configuration against the local RPC, and serves the React dashboard in one command. Install Node.js 20.19+ dependencies once, then install Foundry's pinned OpenZeppelin dependency:
 
 ```sh
 npm --prefix frontend ci
@@ -133,6 +133,7 @@ Amounts are shown in USD for the mock USDC asset. Simulated yield is illustrativ
 - **Anvil does not become ready / RPC connection fails:** The default RPC port is `8545`. If another process is using it, choose another port with `ANVIL_PORT=8546 ./local-demo.sh`. The launcher starts a fresh local chain; stop any conflicting local Anvil instance if you want to use the default port.
 - **Dashboard port is already in use:** Choose a different web port, for example `PORT=4174 ./local-demo.sh`. Open the exact `127.0.0.1` URL printed by the launcher so the browser origin matches Anvil's local CORS setting.
 - **Dashboard stays in demo mode or “Connect local account” is unavailable:** Confirm the launcher completed deployment and that `contracts/deployments/anvil.json` exists while it is running. Refresh the page at the printed URL. If you opened the page via another hostname or port, use the launcher's URL instead; the app only accepts the configured local Anvil endpoint.
+- **Deployment validation fails:** Keep the deployment RPC and API URLs on loopback, make sure Anvil is using chain ID `31337`, and confirm the generated asset, vault, governance, and strategy addresses contain deployed code. The launcher validates these before copying the configuration to the frontend; restart `local-demo.sh` to create a fresh deployment.
 - **A transaction fails or times out:** Make sure the launcher is still running and the dashboard is connected to the deployer's local account. Governance actions such as allocation, harvest, pause, and resume require that account. Restarting the launcher resets Anvil and redeploys a clean stack.
 - **Optional backend does not start:** `START_BACKEND=1` requires Java 21+ and Maven. If API port `8080` is occupied, set `NUSAVAULT_API_PORT` to a free port. The backend poller also needs the deployment file created by the launcher.
 
@@ -218,6 +219,8 @@ nusavault/
 ├── README.md                # Quick run instructions, demo walkthrough, and architecture notes
 ├── demo.sh                  # Starts the local Python static file server
 ├── local-demo.sh            # Starts Anvil and UI; optionally starts the backend indexer
+├── scripts/                 # Local helper scripts
+│   └── validate-anvil-deployment.py # Checks generated deployment config and local RPC code
 ├── index.html               # No-build mock preview page
 ├── styles.css               # No-build preview styling
 ├── app.js                   # No-build preview simulation and local reads
@@ -250,6 +253,7 @@ GitHub Actions runs independent, Docker-free checks for the browser demo, fronte
 ```sh
 node --check app.js
 sh -n demo.sh local-demo.sh
+python3 -c 'compile(open("scripts/validate-anvil-deployment.py").read(), "scripts/validate-anvil-deployment.py", "exec")'
 npm --prefix frontend run check
 npm --prefix frontend run build
 (cd contracts && forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2)
@@ -320,6 +324,6 @@ The steps below move from the current browser prototype toward the target system
 4. **Build the backend projection (implemented):** the Java 21 Spring Boot API exposes health, vault projection, transaction, audit fingerprint, and indexer endpoints. Its default in-memory adapter supports idempotent event batches, checkpoints, retries, and block reorganization rollback. The opt-in local poller reads vault logs from Anvil over loopback JSON-RPC, and the dashboard consumes its indexed activity feed. Next add an optional PostgreSQL adapter for a durable profile.
 5. **Evolve the frontend (implemented):** the React + TypeScript dashboard uses Wagmi/Viem for injected wallet connections and local Anvil contract reads/writes, and it consumes the optional indexed event feed. `demo.sh` preserves the zero-setup mock preview. Next configure a Sepolia deployment and production wallet/network handling.
 6. **Audit and operational views (implemented):** the activity feed verifies indexed-event fingerprints through the backend; the dashboard displays vault and connected-user event metrics plus backend health and Anvil indexer state, progress, and retry details. Explicit mock preview keeps its in-memory values and hides API panels.
-7. **Harden before any public testnet release (in progress):** CI and `contracts/security-check.sh` run Foundry lints and Slither; `contracts/SECURITY_REVIEW.md` provides the manual review checklist. Next review deployment configuration and role separation, exercise backend recovery paths, resolve and document findings, and obtain an independent security review before considering an explicitly configured Sepolia deployment with externally supplied RPC credentials and test funds.
+7. **Harden before any public testnet release (in progress):** CI and `contracts/security-check.sh` run Foundry lints and Slither; `contracts/SECURITY_REVIEW.md` provides the manual review checklist. The Anvil role review is complete: Foundry coverage confirms the deployer/operator grants and authorized and unauthorized pause, strategy configuration, allocation, and harvest calls. The local deployment configuration validator is implemented: `local-demo.sh` checks the generated fields, loopback endpoints, chain ID, nonzero addresses, and deployed code before exposing the config; the React app validates it again before use. Next exercise backend recovery paths, resolve and document findings, and obtain an independent security review before considering an explicitly configured Sepolia deployment with externally supplied RPC credentials and test funds.
 
 The architecture and requirements documents describe the intended scope; this roadmap is a suggested implementation sequence, not a claim that the current demo meets production or security requirements.

@@ -3,7 +3,7 @@ import { useAccount, useConnect, useDisconnect, useSwitchChain, useWalletClient 
 import { formatUnits, parseUnits } from 'viem';
 import { fetchBackendHealth, fetchIndexedActivity, fetchIndexedMetrics, type BackendHealth, type IndexedEvent, type IndexedMetrics, type IndexerSnapshot, verifyIndexedEvent } from '../../services/indexer';
 import {
-  assetAbi, governanceAbi, publicClientFor, strategyAbi, vaultAbi,
+  assetAbi, governanceAbi, parseDeployment, publicClientFor, strategyAbi, vaultAbi,
   walletClientFor, type Deployment,
 } from '../../services/contracts';
 import '../../styles.css';
@@ -86,8 +86,9 @@ export function DashboardPage() {
   useEffect(() => {
     let active = true;
     fetch('/contracts/deployments/anvil.json', { cache: 'no-store' })
-      .then((response) => response.ok ? response.json() as Promise<Deployment> : null)
-      .then(async (config) => {
+      .then((response) => response.ok ? response.json() as Promise<unknown> : null)
+      .then(async (value) => {
+        const config = parseDeployment(value);
         if (!active || !config) return;
         const client = publicClientFor(config);
         if (await client.getChainId() !== config.chainId) return;

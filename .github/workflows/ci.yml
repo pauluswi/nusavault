@@ -20,6 +20,8 @@ jobs:
         run: node --check app.js
       - name: Check launcher shell syntax
         run: sh -n demo.sh local-demo.sh
+      - name: Check Anvil deployment validator syntax
+        run: python3 -c 'compile(open("scripts/validate-anvil-deployment.py").read(), "scripts/validate-anvil-deployment.py", "exec")'
 
   frontend:
     name: Frontend workspace checks

@@ -130,6 +130,9 @@ echo "Deploying NusaVault to local Anvil (chain 31337)..."
   "$FORGE_BIN" script script/DeployAnvil.s.sol:DeployAnvil --rpc-url "$RPC_URL" \
   --unlocked --sender "$ANVIL_ACCOUNT" --broadcast)
 
+echo "Validating generated deployment addresses and local RPC..."
+python3 "$ROOT/scripts/validate-anvil-deployment.py" "$DEPLOYMENT_FILE"
+
 mkdir -p "$(dirname "$FRONTEND_DEPLOYMENT_FILE")"
 cp "$DEPLOYMENT_FILE" "$FRONTEND_DEPLOYMENT_FILE"
 
