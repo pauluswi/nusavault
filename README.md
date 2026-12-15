@@ -190,6 +190,8 @@ nusavault/
 ├── app.js                   # No-build preview simulation and local reads
 ├── nusavault.iml         # IntelliJ IDEA module metadata
 ├── contracts/            # Foundry vault, mock token, strategy, governance, deployment, and tests
+│   ├── SECURITY_REVIEW.md # Manual contract review checklist and finding disposition
+│   ├── security-check.sh  # Foundry lint/build and Slither static analysis gate
 │   ├── script/DeployAnvil.s.sol # Deploys the local stack and writes its addresses
 │   └── deployments/       # Generated Anvil address file (ignored by Git)
 ├── backend/                 # Spring Boot API and in-memory event projection
@@ -245,6 +247,21 @@ The backend Maven check compiles the Spring Boot API; the optional local poller 
 
 The demo is an educational portfolio showcase, not a production vault, audited contract, or financial product.
 
+## Contract static analysis and security review
+
+CI runs Foundry's high/medium Solidity lints and Slither 0.11.6 against the contracts. The Slither gate fails on high-impact findings; lower-impact findings still require review and disposition. To run the same static checks locally, install Foundry, the pinned OpenZeppelin dependency, and the pinned Slither package in a temporary Python 3.10+ environment, then run:
+
+```sh
+cd contracts
+forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2
+python3 -m venv /tmp/nusavault-slither
+. /tmp/nusavault-slither/bin/activate
+python -m pip install slither-analyzer==0.11.6
+./security-check.sh
+```
+
+Use [`contracts/SECURITY_REVIEW.md`](contracts/SECURITY_REVIEW.md) for the manual review checklist and finding-disposition template. These checks are separate from both demo launchers: `demo.sh` and `local-demo.sh` do not require Python security packages or static-analysis tools. A clean automated scan is not an audit or a certification for real assets.
+
 ## Roadmap toward the documented architecture
 
 The steps below move from the current browser prototype toward the target system in [`docs/arc42.md`](docs/arc42.md). Keep the mock demo runnable throughout so contributors can still explore the product without external services.
@@ -255,6 +272,6 @@ The steps below move from the current browser prototype toward the target system
 4. **Build the backend projection (implemented):** the Java 21 Spring Boot API exposes health, vault projection, transaction, audit fingerprint, and indexer endpoints. Its default in-memory adapter supports idempotent event batches, checkpoints, retries, and block reorganization rollback. The opt-in local poller reads vault logs from Anvil over loopback JSON-RPC, and the dashboard consumes its indexed activity feed. Next add an optional PostgreSQL adapter for a durable profile.
 5. **Evolve the frontend (implemented):** the React + TypeScript dashboard uses Wagmi/Viem for injected wallet connections and local Anvil contract reads/writes, and it consumes the optional indexed event feed. `demo.sh` preserves the zero-setup mock preview. Next configure a Sepolia deployment and production wallet/network handling.
 6. **Audit and operational views (implemented):** the activity feed verifies indexed-event fingerprints through the backend; the dashboard displays vault and connected-user event metrics plus backend health and Anvil indexer state, progress, and retry details. Explicit mock preview keeps its in-memory values and hides API panels.
-7. **Harden before any public testnet release:** run contract static analysis and security review, verify deployment configuration and role separation, exercise backend recovery paths, and document residual risks. Only then add an explicitly configured Sepolia deployment using externally supplied RPC credentials and test funds.
+7. **Harden before any public testnet release (in progress):** CI and `contracts/security-check.sh` run Foundry lints and Slither; `contracts/SECURITY_REVIEW.md` provides the manual review checklist. Next review deployment configuration and role separation, exercise backend recovery paths, resolve and document findings, and obtain an independent security review before considering an explicitly configured Sepolia deployment with externally supplied RPC credentials and test funds.
 
 The architecture and requirements documents describe the intended scope; this roadmap is a suggested implementation sequence, not a claim that the current demo meets production or security requirements.
