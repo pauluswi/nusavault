@@ -1,12 +1,45 @@
 # NusaVault
 
-NusaVault is a portfolio demo of an enterprise-style tokenized yield vault. The product concept follows the project requirements in [`docs/REQUIREMENT.md`](docs/REQUIREMENT.md) and architecture notes in [`docs/arc42.md`](docs/arc42.md).
-
 [![CI](https://github.com/pauluswi/nusavault/actions/workflows/ci.yml/badge.svg)](https://github.com/pauluswi/nusavault/actions/workflows/ci.yml)
 ![React](https://img.shields.io/badge/React-19.2-61DAFB?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
 ![Solidity](https://img.shields.io/badge/Solidity-0.8.24-363636?logo=solidity&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
+
+## Introduction
+
+NusaVault is an educational Web3 portfolio project that demonstrates a tokenized vault built around the ERC-4626 standard. It brings together Solidity contracts, a React dashboard, and an optional Spring Boot API to show how deposits become vault shares, how vault assets can move through a strategy, and how contract events can become searchable operational data.
+
+The project offers two local experiences: a quick in-memory preview with `demo.sh`, and a React dashboard connected to a locally deployed Solidity vault on Anvil with `local-demo.sh`. The optional backend indexes Anvil events into memory and provides metrics, health, indexer status, and audit-fingerprint verification. MockUSDC, simulated yield, and local chain state are for demonstration only; the project does not connect to Sepolia, manage real assets, or claim to be audited or production-ready. See the [requirements](docs/REQUIREMENT.md) and [architecture notes](docs/arc42.md) for the broader product direction.
+
+## Business Objective
+
+NusaVault's objective is to demonstrate and develop practical engineering capability across a complete, locally runnable Web3 application. The project aims to:
+
+- Model ERC-4626 deposits, withdrawals, share accounting, strategy allocation, and role-gated operational controls.
+- Connect a web dashboard to Solidity contracts and show how wallet actions produce receipts and indexed events.
+- Demonstrate backend event ingestion, in-memory projections, operational metrics, health reporting, and audit checks.
+- Provide a no-blockchain mock preview so the product flow can be explored quickly without external services.
+- Establish a documented foundation for future production-oriented work while making the current demo's boundaries explicit.
+
+## Benefits
+
+- **Easy to explore:** `demo.sh` starts a browser-only simulation without Foundry, Node.js, Docker, a wallet extension, or a database.
+- **Two learning paths:** compare in-memory mock behavior with real local contract calls through Anvil.
+- **End-to-end visibility:** follow a transaction from dashboard action to chain receipt, backend indexing, metrics, and audit fingerprint.
+- **Practical engineering scope:** see Solidity and Foundry, React and TypeScript, Wagmi/Viem, Spring Boot, API integration, CI, static analysis, and a security review checklist in one repository.
+- **Safe local experimentation:** test tokens, strategy yield, and local chain state are disposable and have no value outside the demo.
+
+## Contents
+
+1. [Quick run](#quick-run)
+2. [Demo features and walkthrough](#demo-features-and-walkthrough)
+3. [Troubleshooting](#troubleshooting-local-demosh)
+4. [Architecture](#architecture)
+5. [Project structure and CI](#project-structure)
+6. [Design decisions and demo limitations](#design-decisions-and-demo-limitations)
+7. [Contract static analysis and security review](#contract-static-analysis-and-security-review)
+8. [Roadmap](#roadmap-toward-the-documented-architecture)
 
 ## Quick run
 
@@ -37,38 +70,6 @@ npm --prefix frontend ci
 Open the URL printed by the launcher (usually <http://127.0.0.1:4173>). Choose **Connect local account** for Anvil's unlocked development account, or **Connect browser wallet** to sign contract actions through an injected wallet configured for Anvil. Stop with `Ctrl+C`; Anvil and the generated address file are removed. If port 4173 is occupied, set `PORT` (the matching loopback CORS origin is configured automatically).
 
 To also start the Spring Boot API and have it index the local vault events, use `START_BACKEND=1 ./local-demo.sh`. This optional mode requires Java 21+ and Maven; the default launcher remains Anvil plus the dashboard. The API is at <http://127.0.0.1:8080>, with `/api/v1/health` for backend health and `/api/v1/indexer/status` for indexer progress. The dashboard shows both statuses, including indexed block progress, retry information, and API availability. Its activity feed reads decoded vault events from `/api/v1/transactions`; without the API, it falls back to browser receipts. The backend uses in-memory storage and shuts down with the launcher. No Docker or PostgreSQL is used.
-
-### Troubleshooting `local-demo.sh`
-
-- **“npm not found” or Vite is missing:** Install Node.js 20.19+ and run `npm --prefix frontend ci` from the repository root.
-- **“Forge not found” or “Anvil not found”:** Install Foundry and ensure `forge` and `anvil` are on `PATH`. The launcher also checks `~/.foundry/bin`; if your binaries are elsewhere, set `FORGE_BIN` and/or `ANVIL_BIN` to their executable paths.
-- **OpenZeppelin dependency is missing:** From the repository root, run `(cd contracts && forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2)`, then start the launcher again.
-- **Anvil does not become ready / RPC connection fails:** The default RPC port is `8545`. If another process is using it, choose another port with `ANVIL_PORT=8546 ./local-demo.sh`. The launcher starts a fresh local chain; stop any conflicting local Anvil instance if you want to use the default port.
-- **Dashboard port is already in use:** Choose a different web port, for example `PORT=4174 ./local-demo.sh`. Open the exact `127.0.0.1` URL printed by the launcher so the browser origin matches Anvil's local CORS setting.
-- **Dashboard stays in demo mode or “Connect local account” is unavailable:** Confirm the launcher completed deployment and that `contracts/deployments/anvil.json` exists while it is running. Refresh the page at the printed URL. If you opened the page via another hostname or port, use the launcher's URL instead; the app only accepts the configured local Anvil endpoint.
-- **A transaction fails or times out:** Make sure the launcher is still running and the dashboard is connected to the deployer's local account. Governance actions such as allocation, harvest, pause, and resume require that account. Restarting the launcher resets Anvil and redeploys a clean stack.
-- **Optional backend does not start:** `START_BACKEND=1` requires Java 21+ and Maven. If API port `8080` is occupied, set `NUSAVAULT_API_PORT` to a free port. The backend poller also needs the deployment file created by the launcher.
-
-#### End-to-end occupied-port recovery
-
-If the default Anvil port (`8545`) or dashboard port (`4173`) is occupied, choose two unused ports and restart the launcher with both overrides. For example, from the repository root:
-
-```sh
-ANVIL_PORT=8546 PORT=4174 ./local-demo.sh
-```
-
-Wait for the launcher to report successful deployment and print `http://127.0.0.1:4174`. Open that exact URL. The dashboard should first show **ANVIL READY**; select **Connect local account** and confirm it changes to **LOCAL ANVIL**. These checks confirm the page is using the deployment on the alternate RPC port and that its browser origin matches Anvil's CORS setting.
-
-You can also verify the generated config and chain from another terminal while the launcher is running:
-
-```sh
-python3 -c 'import json, urllib.request; d=json.load(urllib.request.urlopen("http://127.0.0.1:4174/contracts/deployments/anvil.json")); print("RPC:", d["rpcUrl"], "chain:", d["chainId"])'
-curl -s -H 'content-type: application/json' \
-  --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' \
-  http://127.0.0.1:8546
-```
-
-Expect `RPC: http://127.0.0.1:8546 chain: 31337` and an RPC result of `0x7a69` (chain ID 31337). To confirm transactions work, mint test USDC, deposit `100`, and check for **$100.00 TVL** and **100.00 nUSDC shares**. Stop the launcher with `Ctrl+C`; it stops Anvil and removes the generated deployment config. If either alternate port is also occupied, repeat with different free values for both variables.
 
 ## Demo features and walkthrough
 
@@ -123,6 +124,38 @@ Start a fresh demo with `START_BACKEND=1 ./local-demo.sh`, connect the **local a
 The exact transaction hashes vary on each fresh deployment. The balances above assume the default fresh-chain seed and the listed actions in order. Stop the launcher with `Ctrl+C` when finished; Anvil state and its generated deployment file are removed.
 
 Amounts are shown in USD for the mock USDC asset. Simulated yield is illustrative and is not a promise of return.
+
+## Troubleshooting `local-demo.sh`
+
+- **“npm not found” or Vite is missing:** Install Node.js 20.19+ and run `npm --prefix frontend ci` from the repository root.
+- **“Forge not found” or “Anvil not found”:** Install Foundry and ensure `forge` and `anvil` are on `PATH`. The launcher also checks `~/.foundry/bin`; if your binaries are elsewhere, set `FORGE_BIN` and/or `ANVIL_BIN` to their executable paths.
+- **OpenZeppelin dependency is missing:** From the repository root, run `(cd contracts && forge install --no-git OpenZeppelin/openzeppelin-contracts@v5.0.2)`, then start the launcher again.
+- **Anvil does not become ready / RPC connection fails:** The default RPC port is `8545`. If another process is using it, choose another port with `ANVIL_PORT=8546 ./local-demo.sh`. The launcher starts a fresh local chain; stop any conflicting local Anvil instance if you want to use the default port.
+- **Dashboard port is already in use:** Choose a different web port, for example `PORT=4174 ./local-demo.sh`. Open the exact `127.0.0.1` URL printed by the launcher so the browser origin matches Anvil's local CORS setting.
+- **Dashboard stays in demo mode or “Connect local account” is unavailable:** Confirm the launcher completed deployment and that `contracts/deployments/anvil.json` exists while it is running. Refresh the page at the printed URL. If you opened the page via another hostname or port, use the launcher's URL instead; the app only accepts the configured local Anvil endpoint.
+- **A transaction fails or times out:** Make sure the launcher is still running and the dashboard is connected to the deployer's local account. Governance actions such as allocation, harvest, pause, and resume require that account. Restarting the launcher resets Anvil and redeploys a clean stack.
+- **Optional backend does not start:** `START_BACKEND=1` requires Java 21+ and Maven. If API port `8080` is occupied, set `NUSAVAULT_API_PORT` to a free port. The backend poller also needs the deployment file created by the launcher.
+
+#### End-to-end occupied-port recovery
+
+If the default Anvil port (`8545`) or dashboard port (`4173`) is occupied, choose two unused ports and restart the launcher with both overrides. For example, from the repository root:
+
+```sh
+ANVIL_PORT=8546 PORT=4174 ./local-demo.sh
+```
+
+Wait for the launcher to report successful deployment and print `http://127.0.0.1:4174`. Open that exact URL. The dashboard should first show **ANVIL READY**; select **Connect local account** and confirm it changes to **LOCAL ANVIL**. These checks confirm the page is using the deployment on the alternate RPC port and that its browser origin matches Anvil's CORS setting.
+
+You can also verify the generated config and chain from another terminal while the launcher is running:
+
+```sh
+python3 -c 'import json, urllib.request; d=json.load(urllib.request.urlopen("http://127.0.0.1:4174/contracts/deployments/anvil.json")); print("RPC:", d["rpcUrl"], "chain:", d["chainId"])'
+curl -s -H 'content-type: application/json' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' \
+  http://127.0.0.1:8546
+```
+
+Expect `RPC: http://127.0.0.1:8546 chain: 31337` and an RPC result of `0x7a69` (chain ID 31337). To confirm transactions work, mint test USDC, deposit `100`, and check for **$100.00 TVL** and **100.00 nUSDC shares**. Stop the launcher with `Ctrl+C`; it stops Anvil and removes the generated deployment config. If either alternate port is also occupied, repeat with different free values for both variables.
 
 ## Architecture
 
