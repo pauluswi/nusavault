@@ -199,7 +199,7 @@ contract NusaVaultTest is TestBase {
         assertEq(strategy.totalAssets(), 0);
     }
 
-    function testAnvilDeploymentRoleGrantsMatchExpectedModel() public {
+    function testAnvilDeploymentRoleGrantsMatchExpectedModel() public view {
         assertTrue(governance.hasRole(governance.DEFAULT_ADMIN_ROLE(), address(this)));
         assertTrue(governance.hasRole(governance.PAUSER_ROLE(), address(this)));
         assertTrue(governance.hasRole(governance.STRATEGY_MANAGER_ROLE(), address(this)));
