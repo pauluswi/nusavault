@@ -35,10 +35,11 @@ Complete this checklist for contract or deployment changes. Record the reviewer,
 
 For each finding, record the detector or checklist item, affected contract and function, impact, reproduction/evidence, fix or acceptance rationale, reviewer, and follow-up owner. Re-run CI after fixes. Keep unresolved high-impact findings as release blockers; do not treat a clean tool run as a security certification.
 
-### Current analyzer notes
+### Disposition of reported analyzer notes
 
-- **`arbitrary-send-erc20` in `SimulatedStrategy.deposit`:** the strategy now transfers from `msg.sender`; its `onlyVault` modifier requires that caller to be the configured vault, which is also the address that approves the transfer.
-- **`incorrect-equality` in vault amount checks:** the strict comparisons reject zero assets/shares and are intentional boundary checks. Narrow Slither line suppressions keep these checks visible in source while avoiding a misleading equality warning.
-- **`reentrancy-events` in `SimulatedStrategy`:** strategy entry points are restricted to the configured vault, the vault wraps strategy mutators in `ReentrancyGuard`, and the strategy has no mutable accounting state after token calls. Its events are emitted only after the external call succeeds. Reassess this disposition if arbitrary tokens or strategies are introduced.
-- **`pragma` detector:** OpenZeppelin 5.0.2 uses a compatible `^0.8.20` range while this project pins Solidity 0.8.24. The dependency is pinned in Foundry configuration and CI.
-- **Foundry screaming-snake-case naming lints:** excluded because lower-camel-case public immutable getters are part of the contract interfaces and `vm` is the conventional Foundry cheatcode handle.
+- **Fixed — `arbitrary-send-erc20` in `SimulatedStrategy.deposit`:** the strategy now transfers from `msg.sender`; `onlyVault` requires that caller to be the configured vault, which is also the address that approves the transfer.
+- **Fixed — `missing-inheritance` for `MockUSDC`:** the contract now explicitly implements the shared `IMockMintableAsset` interface used by the strategy.
+- **Intentional guard — `incorrect-equality` in vault amount checks:** the strict comparisons reject zero assets/shares. These are input-boundary checks, not comparisons of mutable state; narrow Slither line suppressions document the intent.
+- **Documented as intentional — `reentrancy-events` in `SimulatedStrategy`:** the strategy entry points only accept calls from the configured vault, and all vault strategy mutations use `ReentrancyGuard`. The strategy has no mutable accounting state after token calls and emits events only after successful calls. Reassess if arbitrary tokens or strategies are introduced.
+- **Documented as compatible — `pragma` detector:** pinned OpenZeppelin 5.0.2 declares `^0.8.20`, which includes this project's pinned Solidity 0.8.24 compiler. CI builds these sources with 0.8.24.
+- **Foundry style only — screaming-snake-case naming lints:** excluded because lower-camel-case public immutable getters are part of the contract interfaces and `vm` is the conventional Foundry cheatcode handle.
