@@ -295,6 +295,19 @@ python -m pip install slither-analyzer==0.11.6
 
 Use [`contracts/SECURITY_REVIEW.md`](contracts/SECURITY_REVIEW.md) for the manual review checklist and finding-disposition template. These checks are separate from both demo launchers: `demo.sh` and `local-demo.sh` do not require Python security packages or static-analysis tools. A clean automated scan is not an audit or a certification for real assets.
 
+### Reviewed Slither findings
+
+The reported findings were reviewed and dispositioned as follows:
+
+- **Fixed — `arbitrary-send-erc20`:** `SimulatedStrategy.deposit` only accepts the configured vault and transfers from that caller, which is the address that approved the transfer.
+- **Fixed — `missing-inheritance`:** `MockUSDC` explicitly implements the shared `IMockMintableAsset` interface.
+- **Intentional guard — `incorrect-equality`:** the vault rejects zero asset/share inputs. These are boundary checks, with narrow Slither suppressions and comments at the checks.
+- **Documented for this local demo — `reentrancy-events`:** strategy calls are restricted to the vault; vault strategy mutations are guarded; strategy events follow successful external token calls. Reassess if arbitrary tokens or strategies are added.
+- **Compatible compiler constraints — `pragma`:** OpenZeppelin 5.0.2 allows Solidity `^0.8.20`, which includes the project's pinned 0.8.24 compiler.
+- **Foundry style notes:** screaming-snake-case warnings for immutables and the `vm` cheatcode handle are excluded from lint because changing public getter names would change the contract interface, while `vm` follows Foundry convention.
+
+**Latest CI security check:** [CI run #25](https://github.com/pauluswi/nusavault/actions/runs/49528124169) passed the Contracts workspace checks, including contract build/tests and `security-check.sh` (Foundry lint/build and Slither 0.11.6). The documented low-impact notes are not treated as unresolved high-impact findings. This result applies to that run's commit; check the CI badge or workflow runs for the latest revision.
+
 ## Roadmap toward the documented architecture
 
 The steps below move from the current browser prototype toward the target system in [`docs/arc42.md`](docs/arc42.md). Keep the mock demo runnable throughout so contributors can still explore the product without external services.
