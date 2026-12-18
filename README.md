@@ -78,6 +78,12 @@ There are two ways to explore the dashboard:
 - `./demo.sh` opens the no-build static mock preview. It needs only Python 3 and keeps account, balances, and activity in browser memory.
 - `./local-demo.sh` opens the React dashboard. It shows **ANVIL READY** when the local deployment is detected, and offers both **Use mock preview** and Anvil connection controls. React mock state is also held in browser memory.
 
+#### React dashboard preview
+
+The screenshot below shows the React dashboard in mock preview with a sample deposit, strategy allocation, and simulated harvest. Values are illustrative and are not live on-chain data.
+
+![NusaVault React dashboard showing mock vault metrics, strategy allocation, and recent activity.](frontend/docs/screenshots/dashboard-desktop.png)
+
 ### React mock preview walkthrough
 
 Run `./local-demo.sh`, then select **Use mock preview**. This switches the React dashboard to its in-memory simulation while leaving the local Anvil node available for a later switch.
