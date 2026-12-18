@@ -163,7 +163,7 @@ public class AnvilEventIndexer {
         if (lastCheckpoint < head) {
             status.syncing(deployment.chainId(), lastCheckpoint, head);
         } else {
-            status.connected(deployment.chainId(), lastCheckpoint, head, consecutiveFailures);
+            status.connected(deployment.chainId(), lastCheckpoint, head, 0);
         }
     }
 

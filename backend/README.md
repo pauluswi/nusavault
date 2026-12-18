@@ -30,7 +30,7 @@ The poller reads the deployment file, validates that the RPC is loopback and cha
 
 Inspect the poller at `GET http://127.0.0.1:8080/api/v1/indexer/status`; it reports `WAITING_FOR_DEPLOYMENT`, `SYNCING`, `CONNECTED`, or `RETRYING`, along with the checkpoint and any latest error. The default poll interval is two seconds. Set `NUSAVAULT_ANVIL_POLL_INTERVAL_MS` to change it, `NUSAVAULT_DEPLOYMENT_FILE` to select another deployment file, and `NUSAVAULT_API_PORT` to change the API port. Stop the integrated launcher with `Ctrl+C` to stop the backend and Anvil together.
 
-This adapter uses Java's HTTP client and JSON-RPC directly, keeping local setup small. The deployment-file contract addresses and RPC URL are the source of configuration; the poller never accepts a remote RPC host.
+This adapter uses Java's HTTP client and JSON-RPC directly, keeping local setup small. The deployment-file contract addresses and RPC URL are the source of configuration; the poller never accepts a remote RPC host. The recovery tests use a loopback JSON-RPC stub to cover a missing deployment file, malformed JSON, an RPC outage followed by recovery, and a fork that replaces previously indexed block events. Run them with `mvn --batch-mode --no-transfer-progress -f backend/pom.xml verify`.
 
 ## API surface
 
@@ -93,4 +93,4 @@ Each batch must contain consecutive ascending blocks. A changed block hash at an
 - There is no PostgreSQL adapter, authentication, or production deployment configuration. The service binds to loopback for local development.
 - Audit fingerprints are computed over normalized indexed event fields. They do not prove that an event exists on-chain; the transaction hash and contract log remain the verification references.
 
-Maven `verify` compiles the service without requiring an external service. Automated application tests will be added with the next backend increment.
+Maven `verify` compiles the service and runs the recovery tests without Anvil, Docker, PostgreSQL, or an external RPC provider.
